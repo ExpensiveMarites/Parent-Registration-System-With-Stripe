@@ -22,7 +22,7 @@
 
 **Frontend**
 
-![React]([https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black](https://www.vhv.rs/viewpic/Thohxhb_reactjs-logo-react-js-transparent-icon-hd-png/))
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![TanStack Router](https://img.shields.io/badge/TanStack%20Router-file--based-FF4154?logo=react-router&logoColor=white)
 ![TanStack Start](https://img.shields.io/badge/TanStack%20Start-SSR-FF4154)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5+-3178C6?logo=typescript&logoColor=white)
