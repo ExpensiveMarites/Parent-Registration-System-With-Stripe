@@ -86,19 +86,6 @@ Instead, `create_registration()` runs the capacity check and the insert inside a
 
 Known v1 limitation: a `pending` registration that never completes payment currently holds its seat indefinitely. There's no expiration/cleanup job for abandoned checkouts yet.
 
-## Deliberately Left Out of v1
-
-These were scoped out on purpose, not missed:
-
-- Waitlists for full classes
-- Automatic refunds (cancellation is admin-reviewed by design — refund policy is a business decision, not a default)
-- Recurring/subscription billing (payment happens once, at registration)
-- Attendance tracking
-- Email/SMS notifications
-- Reporting/analytics
-- Prorated pricing for mid-semester joins or discounts/coupons
-
-The priority for v1 was making the core loop — register, pay, confirm, cancel — correct under failure and concurrency before adding surface area.
 
 ## Getting Started
 
@@ -161,11 +148,3 @@ src/
     ├── admin.ts, classes.tsx, profile.tsx
     └── types.ts
 ```
-
-## What This Would Need Before Production
-
-- Confirmation of an existing auth/identity system to integrate with, rather than assuming this schema is the source of truth
-- Whether Stripe is already in use elsewhere (to avoid two payment sources of truth)
-- Real numbers on peak concurrent registration load, to tune locking/queueing accordingly
-- Business rules for refunds, mid-semester pricing, and cancellation deadlines
-- An expiration/cleanup mechanism for abandoned pending registrations
