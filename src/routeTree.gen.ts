@@ -11,10 +11,21 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as ChildrenRouteImport } from './routes/children'
+import { Route as ClassesRouteImport } from './routes/classes'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as AdminCancellationsRouteImport } from './routes/admin/cancellations'
+import { Route as AdminClassesRouteImport } from './routes/admin/classes'
+import { Route as AdminRegistrationsRouteImport } from './routes/admin/registrations'
+import { Route as AdminSessionsRouteImport } from './routes/admin/sessions'
+import { Route as ApiCheckoutRouteImport } from './routes/api/checkout'
+import { Route as ClassesClassIdRouteImport } from './routes/classes.$classId'
+import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
+import { Route as ClassesClassIdRegisterRouteImport } from './routes/classes/$classId/register'
+import { Route as ClassesClassIdRegisterSuccessRouteImport } from './routes/classes/$classId/register/success'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -26,9 +37,19 @@ const AboutRoute = AboutRouteImport.update({
   path: '/about',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ChildrenRoute = ChildrenRouteImport.update({
   id: '/children',
   path: '/children',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClassesRoute = ClassesRouteImport.update({
+  id: '/classes',
+  path: '/classes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardRoute = DashboardRouteImport.update({
@@ -46,54 +67,182 @@ const SignupRoute = SignupRouteImport.update({
   path: '/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminCancellationsRoute = AdminCancellationsRouteImport.update({
+  id: '/cancellations',
+  path: '/cancellations',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminClassesRoute = AdminClassesRouteImport.update({
+  id: '/classes',
+  path: '/classes',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminRegistrationsRoute = AdminRegistrationsRouteImport.update({
+  id: '/registrations',
+  path: '/registrations',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSessionsRoute = AdminSessionsRouteImport.update({
+  id: '/sessions',
+  path: '/sessions',
+  getParentRoute: () => AdminRoute,
+} as any)
+const ApiCheckoutRoute = ApiCheckoutRouteImport.update({
+  id: '/api/checkout',
+  path: '/api/checkout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClassesClassIdRoute = ClassesClassIdRouteImport.update({
+  id: '/$classId',
+  path: '/$classId',
+  getParentRoute: () => ClassesRoute,
+} as any)
+const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
+  id: '/api/stripe/webhook',
+  path: '/api/stripe/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ClassesClassIdRegisterRoute = ClassesClassIdRegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
+  getParentRoute: () => ClassesClassIdRoute,
+} as any)
+const ClassesClassIdRegisterSuccessRoute =
+  ClassesClassIdRegisterSuccessRouteImport.update({
+    id: '/success',
+    path: '/success',
+    getParentRoute: () => ClassesClassIdRegisterRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/admin': typeof AdminRouteWithChildren
   '/children': typeof ChildrenRoute
+  '/classes': typeof ClassesRouteWithChildren
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
+  '/admin/cancellations': typeof AdminCancellationsRoute
+  '/admin/classes': typeof AdminClassesRoute
+  '/admin/registrations': typeof AdminRegistrationsRoute
+  '/admin/sessions': typeof AdminSessionsRoute
+  '/api/checkout': typeof ApiCheckoutRoute
+  '/classes/$classId': typeof ClassesClassIdRouteWithChildren
+  '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/classes/$classId/register': typeof ClassesClassIdRegisterRouteWithChildren
+  '/classes/$classId/register/success': typeof ClassesClassIdRegisterSuccessRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/admin': typeof AdminRouteWithChildren
   '/children': typeof ChildrenRoute
+  '/classes': typeof ClassesRouteWithChildren
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
+  '/admin/cancellations': typeof AdminCancellationsRoute
+  '/admin/classes': typeof AdminClassesRoute
+  '/admin/registrations': typeof AdminRegistrationsRoute
+  '/admin/sessions': typeof AdminSessionsRoute
+  '/api/checkout': typeof ApiCheckoutRoute
+  '/classes/$classId': typeof ClassesClassIdRouteWithChildren
+  '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/classes/$classId/register': typeof ClassesClassIdRegisterRouteWithChildren
+  '/classes/$classId/register/success': typeof ClassesClassIdRegisterSuccessRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/admin': typeof AdminRouteWithChildren
   '/children': typeof ChildrenRoute
+  '/classes': typeof ClassesRouteWithChildren
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
+  '/admin/cancellations': typeof AdminCancellationsRoute
+  '/admin/classes': typeof AdminClassesRoute
+  '/admin/registrations': typeof AdminRegistrationsRoute
+  '/admin/sessions': typeof AdminSessionsRoute
+  '/api/checkout': typeof ApiCheckoutRoute
+  '/classes/$classId': typeof ClassesClassIdRouteWithChildren
+  '/api/stripe/webhook': typeof ApiStripeWebhookRoute
+  '/classes/$classId/register': typeof ClassesClassIdRegisterRouteWithChildren
+  '/classes/$classId/register/success': typeof ClassesClassIdRegisterSuccessRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/about' | '/children' | '/dashboard' | '/login' | '/signup'
+  fullPaths:
+    | '/'
+    | '/about'
+    | '/admin'
+    | '/children'
+    | '/classes'
+    | '/dashboard'
+    | '/login'
+    | '/signup'
+    | '/admin/cancellations'
+    | '/admin/classes'
+    | '/admin/registrations'
+    | '/admin/sessions'
+    | '/api/checkout'
+    | '/classes/$classId'
+    | '/api/stripe/webhook'
+    | '/classes/$classId/register'
+    | '/classes/$classId/register/success'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/about' | '/children' | '/dashboard' | '/login' | '/signup'
+  to:
+    | '/'
+    | '/about'
+    | '/admin'
+    | '/children'
+    | '/classes'
+    | '/dashboard'
+    | '/login'
+    | '/signup'
+    | '/admin/cancellations'
+    | '/admin/classes'
+    | '/admin/registrations'
+    | '/admin/sessions'
+    | '/api/checkout'
+    | '/classes/$classId'
+    | '/api/stripe/webhook'
+    | '/classes/$classId/register'
+    | '/classes/$classId/register/success'
   id:
     | '__root__'
     | '/'
     | '/about'
+    | '/admin'
     | '/children'
+    | '/classes'
     | '/dashboard'
     | '/login'
     | '/signup'
+    | '/admin/cancellations'
+    | '/admin/classes'
+    | '/admin/registrations'
+    | '/admin/sessions'
+    | '/api/checkout'
+    | '/classes/$classId'
+    | '/api/stripe/webhook'
+    | '/classes/$classId/register'
+    | '/classes/$classId/register/success'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  AdminRoute: typeof AdminRouteWithChildren
   ChildrenRoute: typeof ChildrenRoute
+  ClassesRoute: typeof ClassesRouteWithChildren
   DashboardRoute: typeof DashboardRoute
   LoginRoute: typeof LoginRoute
   SignupRoute: typeof SignupRoute
+  ApiCheckoutRoute: typeof ApiCheckoutRoute
+  ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -112,11 +261,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/children': {
       id: '/children'
       path: '/children'
       fullPath: '/children'
       preLoaderRoute: typeof ChildrenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/classes': {
+      id: '/classes'
+      path: '/classes'
+      fullPath: '/classes'
+      preLoaderRoute: typeof ClassesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard': {
@@ -140,16 +303,136 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/cancellations': {
+      id: '/admin/cancellations'
+      path: '/cancellations'
+      fullPath: '/admin/cancellations'
+      preLoaderRoute: typeof AdminCancellationsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/classes': {
+      id: '/admin/classes'
+      path: '/classes'
+      fullPath: '/admin/classes'
+      preLoaderRoute: typeof AdminClassesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/registrations': {
+      id: '/admin/registrations'
+      path: '/registrations'
+      fullPath: '/admin/registrations'
+      preLoaderRoute: typeof AdminRegistrationsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/sessions': {
+      id: '/admin/sessions'
+      path: '/sessions'
+      fullPath: '/admin/sessions'
+      preLoaderRoute: typeof AdminSessionsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/api/checkout': {
+      id: '/api/checkout'
+      path: '/api/checkout'
+      fullPath: '/api/checkout'
+      preLoaderRoute: typeof ApiCheckoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/classes/$classId': {
+      id: '/classes/$classId'
+      path: '/$classId'
+      fullPath: '/classes/$classId'
+      preLoaderRoute: typeof ClassesClassIdRouteImport
+      parentRoute: typeof ClassesRoute
+    }
+    '/api/stripe/webhook': {
+      id: '/api/stripe/webhook'
+      path: '/api/stripe/webhook'
+      fullPath: '/api/stripe/webhook'
+      preLoaderRoute: typeof ApiStripeWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/classes/$classId/register': {
+      id: '/classes/$classId/register'
+      path: '/register'
+      fullPath: '/classes/$classId/register'
+      preLoaderRoute: typeof ClassesClassIdRegisterRouteImport
+      parentRoute: typeof ClassesClassIdRoute
+    }
+    '/classes/$classId/register/success': {
+      id: '/classes/$classId/register/success'
+      path: '/success'
+      fullPath: '/classes/$classId/register/success'
+      preLoaderRoute: typeof ClassesClassIdRegisterSuccessRouteImport
+      parentRoute: typeof ClassesClassIdRegisterRoute
+    }
   }
 }
+
+interface AdminRouteChildren {
+  AdminCancellationsRoute: typeof AdminCancellationsRoute
+  AdminClassesRoute: typeof AdminClassesRoute
+  AdminRegistrationsRoute: typeof AdminRegistrationsRoute
+  AdminSessionsRoute: typeof AdminSessionsRoute
+}
+
+const AdminRouteChildren: AdminRouteChildren = {
+  AdminCancellationsRoute: AdminCancellationsRoute,
+  AdminClassesRoute: AdminClassesRoute,
+  AdminRegistrationsRoute: AdminRegistrationsRoute,
+  AdminSessionsRoute: AdminSessionsRoute,
+}
+
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
+
+interface ClassesClassIdRegisterRouteChildren {
+  ClassesClassIdRegisterSuccessRoute: typeof ClassesClassIdRegisterSuccessRoute
+}
+
+const ClassesClassIdRegisterRouteChildren: ClassesClassIdRegisterRouteChildren =
+  {
+    ClassesClassIdRegisterSuccessRoute: ClassesClassIdRegisterSuccessRoute,
+  }
+
+const ClassesClassIdRegisterRouteWithChildren =
+  ClassesClassIdRegisterRoute._addFileChildren(
+    ClassesClassIdRegisterRouteChildren,
+  )
+
+interface ClassesClassIdRouteChildren {
+  ClassesClassIdRegisterRoute: typeof ClassesClassIdRegisterRouteWithChildren
+}
+
+const ClassesClassIdRouteChildren: ClassesClassIdRouteChildren = {
+  ClassesClassIdRegisterRoute: ClassesClassIdRegisterRouteWithChildren,
+}
+
+const ClassesClassIdRouteWithChildren = ClassesClassIdRoute._addFileChildren(
+  ClassesClassIdRouteChildren,
+)
+
+interface ClassesRouteChildren {
+  ClassesClassIdRoute: typeof ClassesClassIdRouteWithChildren
+}
+
+const ClassesRouteChildren: ClassesRouteChildren = {
+  ClassesClassIdRoute: ClassesClassIdRouteWithChildren,
+}
+
+const ClassesRouteWithChildren =
+  ClassesRoute._addFileChildren(ClassesRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  AdminRoute: AdminRouteWithChildren,
   ChildrenRoute: ChildrenRoute,
+  ClassesRoute: ClassesRouteWithChildren,
   DashboardRoute: DashboardRoute,
   LoginRoute: LoginRoute,
   SignupRoute: SignupRoute,
+  ApiCheckoutRoute: ApiCheckoutRoute,
+  ApiStripeWebhookRoute: ApiStripeWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
