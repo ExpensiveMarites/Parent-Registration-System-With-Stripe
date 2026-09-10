@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 Welcome to your new TanStack Start app!
 
 # Getting Started
@@ -32,7 +33,6 @@ If you prefer not to use Tailwind CSS:
 
 ## Linting & Formatting
 
-
 This project uses [eslint](https://eslint.org/) and [prettier](https://prettier.io/) for linting and formatting. Eslint is configured using [tanstack/eslint-config](https://tanstack.com/config/latest/docs/eslint). The following scripts are available:
 
 ```bash
@@ -40,7 +40,6 @@ npm run lint
 npm run format
 npm run check
 ```
-
 
 ## Deploy to Vercel
 
@@ -55,8 +54,6 @@ static assets. The included `vercel.json` makes framework detection explicit.
 
 Variables prefixed with `VITE_` are included in the browser bundle. Keep secrets
 unprefixed so they remain server-only.
-
-
 
 ## Routing
 
@@ -75,7 +72,7 @@ Now that you have two routes you can use a `Link` component to navigate between 
 To use SPA (Single Page Application) navigation you will need to import the `Link` component from `@tanstack/react-router`.
 
 ```tsx
-import { Link } from "@tanstack/react-router";
+import { Link } from '@tanstack/react-router'
 ```
 
 Then anywhere in your JSX you can use it like so:
@@ -94,7 +91,7 @@ In the File Based Routing setup the layout is located in `src/routes/__root.tsx`
 
 Here is an example layout that includes a header:
 
-```tsx
+````tsx
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
 
 export const Route = createRootRoute({
@@ -116,6 +113,28 @@ export const Route = createRootRoute({
             <Link to="/">Home</Link>
             <Link to="/about">About</Link>
           </nav>
+          # Parent Registration System With Stripe A full stack parent
+          registration system for after school classes held on school campuses.
+          Parents can create accounts, manage multiple children, register them
+          for available classes, pay through Stripe Checkout, view
+          registrations, and submit cancellation requests. Administrators can
+          manage classes, sessions, registrations, and cancellation requests. ##
+          Tech Stack - React - TanStack Start - TypeScript - Supabase Auth -
+          PostgreSQL - Row Level Security (RLS) - Stripe Checkout - Stripe
+          Webhooks - Tailwind CSS ## Features ### Parent Portal - Parent account
+          registration and login - Multiple children per parent - Add and update
+          child information - Browse available classes - View class schedules
+          and capacity - Register children for classes - Stripe Checkout
+          payments - View registration status - Submit cancellation requests ###
+          Admin Portal - Protected admin dashboard - Manage schools and classes
+          - Manage individual class sessions - View registrations - Review
+          cancellation requests - Approve or reject cancellation requests -
+          Cancel or reschedule individual sessions ## Architecture The
+          application separates responsibilities between the frontend,
+          application server, PostgreSQL, and Stripe. ```text React / TanStack
+          Start | +--------------------+ | | v v Supabase Auth Server Functions
+          | v PostgreSQL + RLS | v Stripe Checkout | v Stripe Webhook | v
+          PostgreSQL
         </header>
         {children}
         <Scripts />
@@ -123,7 +142,7 @@ export const Route = createRootRoute({
     </html>
   ),
 })
-```
+````
 
 More information on layouts can be found in the [Layouts documentation](https://tanstack.com/router/latest/docs/framework/react/guide/routing-concepts#layouts).
 
@@ -143,11 +162,11 @@ const getServerTime = createServerFn({
 // Use in a component
 function MyComponent() {
   const [time, setTime] = useState('')
-  
+
   useEffect(() => {
     getServerTime().then(setTime)
   }, [])
-  
+
   return <div>Server time: {time}</div>
 }
 ```
@@ -200,14 +219,19 @@ function PeopleComponent() {
 
 Loaders simplify your data fetching logic dramatically. Check out more information in the [Loader documentation](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading#loader-parameters).
 
-
 # Demo files
 
 Files prefixed with `demo` can be safely deleted. They are there to provide a starting point for you to play around with the features you've installed.
-
 
 # Learn More
 
 You can learn more about all of the offerings from TanStack in the [TanStack documentation](https://tanstack.com).
 
 For TanStack Start specific documentation, visit [TanStack Start](https://tanstack.com/start).
+=======
+
+# Parent-Registration-System-With-Stripe
+
+Full stack parent registration system for after school classes with Supabase authentication, PostgreSQL, Stripe Checkout, webhooks, role based access, capacity controls, and cancellation management.
+
+> > > > > > > 3af89f43f630ed71112ab2cca677d7e7ae26b829
