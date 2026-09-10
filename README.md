@@ -197,8 +197,3 @@ Contributions are welcome and appreciated! To contribute:
 
 Please open an issue first for large changes so we can discuss the approach before you invest significant time.
 
----
-
-## 📄 License
-
-This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file for details.
