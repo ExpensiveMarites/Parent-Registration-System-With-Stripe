@@ -1,150 +1,204 @@
-# Parent Registration System
+# 🚀 AfterSchool Parent Portal
 
-A registration and payment system for after-school classes run on school campuses. Parents create an account, add their children, register them for classes, and pay through Stripe — all in one flow. Admins manage schools, classes, sessions, registrations, and cancellation requests.
+**AfterSchool Parent Portal** is a full-stack web application that lets parents browse after-school classes, register their children for sessions, and pay online — while giving administrators a dedicated dashboard to manage schools, classes, sessions, registrations, and cancellation requests. It's built to remove the spreadsheets-and-email chaos that typically runs after-school programs and replace it with a single, real-time source of truth.
 
-Built to answer a specific set of hard problems head-on: overselling limited-capacity classes under concurrent load, reconciling payment success against partial failures, and keeping enrollment and payment as two separate, individually correct sources of truth.
+---
 
-## Stack
+## ✨ Features
 
-| Layer | Choice | Why |
-|---|---|---|
-| UI | React 19 | Component model, ecosystem |
-| App framework | TanStack Start + TanStack Router | Server functions run pricing/capacity logic on the server, not the browser |
-| Database | PostgreSQL (via Supabase) | Real transactions and row locking — required for safe concurrent registration |
-| Auth | Supabase Auth | Identity is available at the database layer via `auth.uid()`, not just in application code |
-| Authorization | Postgres Row Level Security | The database enforces access control, not just frontend routes |
-| Payments | Stripe (Checkout + Webhooks) | Offloads sensitive payment handling; webhook confirms payment independent of the browser |
-| Styling | Tailwind CSS v4 | Utility-first, fast iteration |
+- 🔐 **Secure authentication** — email/password sign-up and login powered by Supabase Auth, with role-aware routing (parent vs. admin).
+- 🧒 **Child profile management** — parents can add and manage their children's profiles under one account.
+- 📚 **Class & session browsing** — a searchable catalog of open classes with schedules, capacity, and availability.
+- 📝 **Online registration flow** — parents register a child for a class/session in a guided, multi-step flow.
+- 💳 **Integrated payments** — checkout and payment confirmation handled via Stripe, with server-side webhook verification.
+- ❌ **Cancellation requests** — parents can request to cancel a registration; admins review and approve/deny from the dashboard.
+- 🛠️ **Admin dashboard** — at-a-glance stats (schools, open classes, upcoming sessions, active registrations, pending cancellations) plus full CRUD over classes, sessions, and registrations.
+- 🌗 **Light/Dark/Auto theme** — persisted per-browser theme toggle.
+- ⚡ **Server-side rendering** — fast first paint and SEO-friendly routing via TanStack Start.
 
-**Guiding principle:** the browser handles the experience; the database owns the decisions. Anything that determines money, capacity, or access is verified server-side or enforced in Postgres — never trusted from client state.
+---
 
-## How It Works
+## 📦 Tech Stack & Badges
 
-A parent signs up → a database trigger (`handle_new_user`) creates a matching `profiles` row with role `parent` → they add children → they browse classes and register one or more kids for a session → the server validates identity, child ownership, and class/session capacity → a `pending` order and `pending` registrations are created → the parent is redirected to Stripe Checkout → on success, a signed Stripe webhook (not the browser redirect) confirms the order and flips its registrations to `confirmed`.
+**Frontend**
 
-Parents can view their registrations and submit cancellation requests. Admins review and approve or reject those requests, and separately manage classes and individual sessions (for holiday cancellations or rescheduling) without needing to touch the class's recurring schedule.
+![React]([https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black](https://www.vhv.rs/viewpic/Thohxhb_reactjs-logo-react-js-transparent-icon-hd-png/))
+![TanStack Router](https://img.shields.io/badge/TanStack%20Router-file--based-FF4154?logo=react-router&logoColor=white)
+![TanStack Start](https://img.shields.io/badge/TanStack%20Start-SSR-FF4154)
+![TypeScript](https://img.shields.io/badge/TypeScript-5+-3178C6?logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
+![Lucide](https://img.shields.io/badge/Icons-Lucide-000000?logo=lucide&logoColor=white)
 
-## Data Model
+**Backend / Server**
 
-```
-schools ──< classes ──< sessions
-                │
-profiles ──< children
-                │
-                └──< registrations >── orders
-                              │
-                    cancellation_requests
+![TanStack Start](https://img.shields.io/badge/API-TanStack%20Start%20Server%20Routes-FF4154)
+![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=node.js&logoColor=white)
+![Stripe](https://img.shields.io/badge/Payments-Stripe-635BFF?logo=stripe&logoColor=white)
 
-stripe_events (webhook delivery log)
-```
+**Database & Auth**
 
-**`schools` → `classes` → `sessions`**
-A class is the recurring program (school, name, capacity, price in cents, day/time, date range). A session is one specific occurrence of that class. Splitting these apart means a single date can be cancelled or rescheduled — with its original date/time preserved — without touching the other nine weeks of the program.
+![Supabase](https://img.shields.io/badge/Backend-Supabase-3FCF8E?logo=supabase&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 
-**`profiles` → `children`**
-A parent (profile) can have multiple children. A child can register for multiple classes. Profiles are tied one-to-one to a Supabase Auth user.
+**Tooling & Deployment**
 
-**`registrations`**
-The actual enrollment: a child, a class, a session, and the order that paid for it. Because registrations attach to a session rather than assuming everyone starts on day one, a child joining mid-semester or dropping early fits the existing model with no special-case logic.
+![Vite](https://img.shields.io/badge/Bundler-Vite-646CFF?logo=vite&logoColor=white)
+![ESLint](https://img.shields.io/badge/Lint-ESLint-4B32C3?logo=eslint&logoColor=white)
+![Prettier](https://img.shields.io/badge/Format-Prettier-F7B93E?logo=prettier&logoColor=black)
+![Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-000000?logo=vercel&logoColor=white)
 
-**`orders`**
-Kept separate from registrations because one Stripe checkout can pay for multiple children at once — a parent can register two kids in a single payment, and that should be one payment record, not two. Each order carries an `idempotency_key` with a unique constraint, plus the Stripe checkout session ID and payment intent ID.
+---
 
-**`cancellation_requests`**
-A parent never cancels a confirmed registration directly — they submit a request, and an admin approves or rejects it. This keeps cancellation reviewable and auditable rather than a silent state flip.
-
-**`stripe_events`**
-Logs processed Stripe webhook event IDs so a retried webhook delivery can't be processed twice.
-
-## Registration Flow, In Order
-
-1. Server confirms identity from the authenticated session — never from a client-supplied ID.
-2. Server verifies every selected child belongs to that parent.
-3. Server re-checks the class and session are open and have available capacity (the client's view may be stale).
-4. A `pending` order is created, priced entirely server-side.
-5. A `pending` registration row is created for each child in the submission — one order can cover multiple children.
-6. A Stripe Checkout session is created and the parent is redirected to pay.
-7. Stripe sends a **signed webhook** on success. The webhook — not the browser's return redirect — is the only trusted proof of payment.
-8. The webhook handler calls a Postgres function that flips the order to `paid` and every pending registration on it to `confirmed`, in one transaction.
-
-### Failure handling this was designed around
-
-- **Payment succeeds, but the app doesn't finish recording it (crash, dropped connection, closed tab):** the order and pending registrations exist *before* Stripe is ever called. Stripe already knows the charge succeeded independent of the original request's survival, and retries the webhook until it's acknowledged — so confirmation doesn't depend on that first request completing.
-- **The same submission arrives twice** (double-click, retry, flaky connection): the order's `idempotency_key` has a unique database constraint, so a duplicate submission can't create a second order.
-- **The webhook itself gets redelivered** (Stripe's default retry behavior): the confirmation function checks current order status first — confirming an already-paid order is a no-op, not a duplicate charge or registration.
-- **Two kids in one submission:** handled natively — one order, one registration row per child, not a special code path.
-
-Stripe is treated as the source of truth for *payment*. Postgres is treated as the source of truth for *registration state*. Neither is trusted to speak for the other.
-
-## Preventing Overselling Under Load
-
-The scenario this was built to survive: registration opens, a class has 12 seats, and 50 parents submit within the same second.
-
-Checking availability and then inserting a registration is unsafe under concurrency — two requests can both read "seats available" before either one writes, and the class oversells.
-
-Instead, `create_registration()` runs the capacity check and the insert inside a single transaction, after locking the class row with `FOR UPDATE`. The first request to arrive gets the lock, checks capacity, inserts, and commits. Every other concurrent request waits for that lock — and when it's released, they re-check against current numbers, not the numbers they started with. No two requests can act on the same stale seat count.
-
-Known v1 limitation: a `pending` registration that never completes payment currently holds its seat indefinitely. There's no expiration/cleanup job for abandoned checkouts yet.
-
-
-## Getting Started
+## ⚙️ Prerequisites & Installation
 
 ### Prerequisites
-- Node.js
-- A Supabase project (Postgres + Auth)
-- A Stripe account (test mode is fine)
 
-### Environment variables
-Create `.env.local` with:
+- **Node.js** `v20+` (project developed on `v22`)
+- **npm** (comes with Node.js)
+- A **[Supabase](https://supabase.com)** project (URL, publishable key, and service role key)
+- A **[Stripe](https://stripe.com)** account (secret key and webhook signing secret)
+
+### Installation
+
+1. **Clone the repository**
+
+   ```bash
+   git clone https://github.com/<your-username>/parent-registration-system.git
+   cd parent-registration-system
+   ```
+
+2. **Install dependencies**
+
+   ```bash
+   npm install
+   ```
+
+3. **Configure environment variables**
+
+   Create a `.env.local` file in the project root:
+
+   ```bash
+   # Supabase
+   VITE_SUPABASE_URL=your-supabase-project-url
+   VITE_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
+   SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+
+   # Stripe
+   STRIPE_SECRET_KEY=your-stripe-secret-key
+   STRIPE_WEBHOOK_SECRET=your-stripe-webhook-signing-secret
+   ```
+
+   > ⚠️ Never commit `.env.local` — it's already covered by `.gitignore`.
+
+4. **Set up the database**
+
+   Provision the required tables (schools, classes, sessions, children, registrations, cancellations) and an `is_admin()` policy/function in your Supabase project's SQL editor, then enable Row Level Security on each table.
+
+---
+
+## 🚀 Usage Instructions
+
+**Run the app in development mode:**
 
 ```bash
-VITE_SUPABASE_URL=
-VITE_SUPABASE_PUBLISHABLE_KEY=
-SUPABASE_SERVICE_ROLE_KEY=
-STRIPE_SECRET_KEY=
-STRIPE_WEBHOOK_SECRET=
-```
-
-`VITE_`-prefixed variables are exposed to the browser bundle. Keep the rest server-only.
-
-### Install & run
-
-```bash
-npm install
 npm run dev
 ```
 
-App runs at `http://localhost:3000`.
+The app will be available at `http://localhost:3000`.
 
-### Other scripts
+**Build for production:**
 
 ```bash
-npm run build      # production build
-npm run preview    # preview the production build
-npm run lint        # eslint
-npm run format      # prettier + eslint --fix
-npm run check       # prettier --check
+npm run build
 ```
 
-### Database
-Apply the schema, functions (`create_registration`, `confirm_paid_order`, `approve_cancellation_request`, `reject_cancellation_request`, `is_admin`, `handle_new_user`, `get_class_availability`), and Row Level Security policies to your Supabase project before running the app.
+**Preview the production build locally:**
 
-## Project Structure
+```bash
+npm run preview
+```
+
+**Lint, format, and check code style:**
+
+```bash
+npm run lint      # run ESLint
+npm run format    # auto-format with Prettier + fix lint issues
+npm run check     # verify formatting without writing changes
+```
+
+**Regenerate the file-based route tree** (after adding/removing route files):
+
+```bash
+npm run generate-routes
+```
+
+---
+
+## 📂 Project Structure
 
 ```
-src/
-├── routes/
-│   ├── login.tsx, signup.tsx          # auth
-│   ├── dashboard.tsx                   # parent home
-│   ├── children.tsx                    # manage children, view registrations, request cancellation
-│   ├── classes.tsx, classes/$classId/  # browse + register for a class
-│   ├── admin.tsx, admin/               # classes, sessions, registrations, cancellations
-│   └── api/
-│       ├── checkout.ts                 # creates order + pending registrations + Stripe session
-│       └── stripe/webhook.ts           # verifies + processes Stripe payment confirmation
-└── lib/
-    ├── server/                         # supabase (service role), stripe, checkout logic
-    ├── auth.tsx, AuthProvider.tsx      # Supabase Auth integration
-    ├── admin.ts, classes.tsx, profile.tsx
-    └── types.ts
+parent-registration-system/
+├── src/
+│   ├── components/
+│   │   ├── layout/          # Shared shells: AppHeader, AdminHeader, ParentPortalLayout
+│   │   ├── ui/               # Reusable UI primitives (Button, Card, Badge, PageHeader)
+│   │   ├── classes/          # Components for browsing/listing classes
+│   │   ├── class-details/    # Class detail view components
+│   │   └── ThemeToggle.tsx   # Light/Dark/Auto theme switcher
+│   │
+│   ├── lib/
+│   │   ├── AuthProvider.tsx  # React context wrapping Supabase auth state
+│   │   ├── auth.tsx          # Auth helper utilities
+│   │   ├── admin.ts          # Admin-role checks & dashboard stats queries
+│   │   ├── classes.tsx       # Class/session data access
+│   │   ├── profile.tsx       # Parent/child profile helpers
+│   │   ├── supabase.tsx      # Client-side Supabase client
+│   │   ├── types.ts          # Shared TypeScript types
+│   │   └── server/           # Server-only modules (Supabase admin client, Stripe, checkout)
+│   │
+│   ├── routes/                # File-based routing (TanStack Router / Start)
+│   │   ├── __root.tsx         # Root document shell (providers, global scripts)
+│   │   ├── index.tsx          # Landing redirect
+│   │   ├── login.tsx / signup.tsx
+│   │   ├── dashboard.tsx      # Parent dashboard
+│   │   ├── children.tsx       # Manage children profiles
+│   │   ├── classes.tsx / classes/  # Class catalog & registration flow
+│   │   ├── admin.tsx          # Admin layout + route guard
+│   │   ├── admin/             # Admin sub-pages: classes, sessions, registrations, cancellations
+│   │   └── api/                # Server routes: Stripe checkout & webhook
+│   │
+│   ├── router.tsx             # Router instance factory
+│   ├── routeTree.gen.ts       # Auto-generated route tree (do not edit manually)
+│   └── styles.css             # Tailwind entry point
+│
+├── vite.config.ts             # Vite + Tailwind + TanStack Start config
+├── vercel.json                # Vercel deployment config
+├── tsconfig.json
+└── package.json
 ```
+
+---
+
+## 🤝 Contributing
+
+Contributions are welcome and appreciated! To contribute:
+
+1. **Fork** this repository.
+2. **Create a feature branch**:
+   ```bash
+   git checkout -b feature/your-feature-name
+   ```
+3. **Make your changes**, following the existing code style (`npm run format` before committing).
+4. **Commit** with a clear, descriptive message:
+   ```bash
+   git commit -m "Add: short description of your change"
+   ```
+5. **Push** to your fork and **open a Pull Request** against the `main` branch.
+
+Please open an issue first for large changes so we can discuss the approach before you invest significant time.
+
+---
+
+## 📄 License
+
+This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file for details.
