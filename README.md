@@ -146,3 +146,7 @@ The repo includes a Vercel config. In your hosting settings:
 ## Contributing
 
 Create a branch, run `npm test` and `npm run format`, then open a pull request against `main`. For larger changes, open an issue first. See the [roadmap](docs/ROADMAP.md) for known gaps.
+
+## License
+
+Released under the [MIT License](LICENSE).
