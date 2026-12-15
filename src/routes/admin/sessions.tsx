@@ -1,21 +1,20 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import {
+  Ban,
+  CalendarCheck,
   CalendarDays,
+  CalendarX,
+  Check,
   ChevronLeft,
+  Clock,
+  Layers,
   Loader2,
+  MapPin,
   Plus,
   RefreshCw,
-  X,
-  Clock,
-  MapPin,
-  Calendar,
-  AlertCircle,
-  Check,
-  Ban,
   Sparkles,
-  Layers,
 } from 'lucide-react'
 import {
   cancelAdminSession,
@@ -26,6 +25,23 @@ import {
   rescheduleAdminSession,
 } from '@/lib/admin'
 import type { AdminClass, AdminSession } from '@/lib/admin'
+import { Card } from '@/components/ui/Card'
+import { Badge } from '@/components/ui/Badge'
+import { Button } from '@/components/ui/Button'
+import { Alert } from '@/components/ui/Alert'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Field } from '@/components/ui/Input'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { ClassImage } from '@/components/classes/ClassImage'
+import {
+  AdminModal,
+  AdminModalBody,
+  AdminModalFooter,
+  FieldLabel,
+  selectClasses,
+} from '@/components/admin/AdminModal'
+import { DateChip } from '@/components/admin/DateChip'
+import { cn } from '@/lib/cn'
 
 export const Route = createFileRoute('/admin/sessions')({
   component: AdminSessionsPage,
@@ -270,427 +286,314 @@ function AdminSessionsPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-emerald-50/70 via-slate-50 to-white pb-20">
-      <main className="mx-auto max-w-7xl px-6 py-10 lg:px-8">
-        {/* TOP BACK BREADCRUMB */}
-        <div className="mb-6">
-          <Link
-            to="/admin"
-            className="group inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-slate-500 shadow-sm border border-slate-200/80 transition-all hover:border-emerald-200 hover:text-emerald-700 hover:shadow"
-          >
-            <ChevronLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5" />
-            Back to Dashboard
-          </Link>
+    <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+      {/* Back link */}
+      <Link
+        to="/admin"
+        className="group inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-brand-700"
+      >
+        <ChevronLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
+        Back to dashboard
+      </Link>
+
+      {/* Page title */}
+      <div className="flex animate-in flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-ink">Sessions</h1>
+          <p className="text-sm text-slate-500">
+            Organize session dates, modify meeting times, and track status.
+          </p>
         </div>
+        <Button onClick={openAddModal} disabled={!selectedClassId}>
+          <Plus className="h-4 w-4" /> Add session
+        </Button>
+      </div>
 
-        {/* HEADER SECTION */}
-        <header className="mb-10 flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between animate-in fade-in duration-500">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="h-px w-8 bg-emerald-600"></span>
-              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-600">
-                Schedule & Attendance
-              </p>
-            </div>
-            <h1 className="text-4xl font-black tracking-tight text-slate-900">
-              Session Management
-            </h1>
-            <p className="mt-2 text-base font-medium text-slate-500">
-              Organize session dates, modify meeting times, and track status.
-            </p>
+      {error && <Alert variant="error">{error}</Alert>}
+
+      {/* Class selector + summary */}
+      <Card className="p-5">
+        <div className="grid gap-5 lg:grid-cols-12 lg:items-center">
+          <div className="lg:col-span-5">
+            <label
+              htmlFor="class"
+              className="mb-1.5 flex items-center gap-1.5 text-sm font-medium text-slate-700"
+            >
+              <Layers className="h-4 w-4 text-brand-600" />
+              Class
+            </label>
+            <select
+              id="class"
+              value={selectedClassId}
+              onChange={(event) => setSelectedClassId(event.target.value)}
+              className={selectClasses}
+            >
+              <option value="" disabled>
+                Select a class…
+              </option>
+              {classes.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name} {item.schools ? `(${item.schools.name})` : ''}
+                </option>
+              ))}
+            </select>
           </div>
 
-          <button
-            onClick={openAddModal}
-            disabled={!selectedClassId}
-            className="flex items-center justify-center gap-2 bg-emerald-600 text-white px-6 py-3.5 rounded-2xl font-bold text-sm hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Plus className="h-4 w-4" /> Add New Session
-          </button>
-        </header>
-
-        {error && (
-          <div className="mb-8 flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-5 py-4 text-sm font-semibold text-red-800 shadow-sm backdrop-blur-sm">
-            <AlertCircle className="h-5 w-5 shrink-0 text-red-600" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {/* CLASS SELECTOR & PROGRAM INFO BANNER */}
-        <div className="mb-8 overflow-hidden rounded-[2.5rem] border border-emerald-100/80 bg-white/90 p-8 shadow-xl shadow-emerald-500/5 backdrop-blur-md">
-          <div className="grid gap-6 lg:grid-cols-12 lg:items-center">
-            {/* Left: Class Dropdown */}
-            <div className="lg:col-span-5 space-y-2">
-              <label
-                htmlFor="class"
-                className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 ml-1"
-              >
-                <Layers className="h-3.5 w-3.5 text-emerald-600" />
-                Active Class Program
-              </label>
-
-              <div className="relative">
-                <select
-                  id="class"
-                  value={selectedClassId}
-                  onChange={(event) => setSelectedClassId(event.target.value)}
-                  className="w-full appearance-none rounded-2xl border border-slate-200/80 bg-slate-50/70 px-5 py-4 text-sm font-bold text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/10"
-                >
-                  <option value="" disabled>
-                    Select an active class...
-                  </option>
-                  {classes.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} {item.schools ? `(${item.schools.name})` : ''}
-                    </option>
-                  ))}
-                </select>
-                <div className="pointer-events-none absolute inset-y-0 right-4 flex items-center pr-1 text-slate-400">
-                  <ChevronLeft className="h-4 w-4 -rotate-90" />
-                </div>
-              </div>
-            </div>
-
-            {/* Right: Selected Class Summary */}
-            {selectedClass && (
-              <div className="lg:col-span-7 flex flex-col justify-center rounded-2xl bg-emerald-50/60 border border-emerald-100/60 p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
-                  <h3 className="font-extrabold text-slate-900 text-lg tracking-tight">
+          {selectedClass && (
+            <div className="flex items-center gap-4 rounded-xl border border-slate-100 bg-slate-50/70 p-3 lg:col-span-7">
+              <ClassImage
+                name={selectedClass.name}
+                imageUrl={selectedClass.image_url}
+                className="hidden h-16 w-24 shrink-0 rounded-lg sm:flex"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <h2 className="truncate text-base font-bold text-ink">
                     {selectedClass.name}
-                  </h3>
+                  </h2>
                   {selectedClass.schools?.name && (
-                    <span className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1 text-xs font-bold text-emerald-800 shadow-sm border border-emerald-100">
-                      <MapPin className="h-3 w-3 text-emerald-600" />
+                    <span className="inline-flex items-center gap-1 text-sm text-slate-500">
+                      <MapPin className="h-3.5 w-3.5" />
                       {selectedClass.schools.name}
                     </span>
                   )}
                 </div>
-
-                <div className="flex flex-wrap gap-2 text-xs font-bold text-slate-600">
-                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/80 px-2.5 py-1.5 border border-emerald-100/80">
-                    <Calendar className="h-3.5 w-3.5 text-emerald-600" />
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
+                  <span className="inline-flex items-center gap-1.5">
+                    <CalendarDays className="h-3.5 w-3.5 text-brand-600" />
                     {DAYS_OF_WEEK[selectedClass.day_of_week]}s
                   </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/80 px-2.5 py-1.5 border border-emerald-100/80">
-                    <Clock className="h-3.5 w-3.5 text-emerald-600" />
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock className="h-3.5 w-3.5 text-brand-600" />
                     {formatTime(selectedClass.start_time)} –{' '}
                     {formatTime(selectedClass.end_time)}
                   </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-lg bg-white/80 px-2.5 py-1.5 border border-emerald-100/80">
-                    <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-                    {formatDate(selectedClass.start_date)} to{' '}
+                  <span className="inline-flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5 text-brand-600" />
+                    {formatDate(selectedClass.start_date)} –{' '}
                     {formatDate(selectedClass.end_date)}
                   </span>
                 </div>
               </div>
-            )}
-          </div>
-        </div>
-
-        {/* METRICS ROW */}
-        <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <StatBadge label="Total Sessions" value={stats.total} />
-          <StatBadge
-            label="Scheduled"
-            value={stats.scheduled}
-            color="text-emerald-700 bg-emerald-50 border-emerald-200/60"
-          />
-          <StatBadge
-            label="Rescheduled"
-            value={stats.rescheduled}
-            color="text-amber-700 bg-amber-50 border-amber-200/60"
-          />
-          <StatBadge
-            label="Cancelled"
-            value={stats.cancelled}
-            color="text-rose-700 bg-rose-50 border-rose-200/60"
-          />
-        </div>
-
-        {/* SESSIONS TABLE CONTAINER */}
-        <div className="overflow-hidden rounded-[2.5rem] border border-emerald-100/80 bg-white shadow-xl shadow-emerald-500/5">
-          {/* Table Toolbar / Tabs */}
-          <div className="flex flex-col gap-4 border-b border-slate-100 p-6 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-1.5 bg-slate-100/80 p-1.5 rounded-2xl">
-              {(
-                [
-                  { id: 'all', label: 'All Sessions' },
-                  { id: 'scheduled', label: 'Scheduled' },
-                  { id: 'rescheduled', label: 'Rescheduled' },
-                  { id: 'cancelled', label: 'Cancelled' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setFilterTab(tab.id)}
-                  className={`rounded-xl px-3.5 py-1.5 text-xs font-extrabold transition-all ${
-                    filterTab === tab.id
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Showing {filteredSessions.length}{' '}
-              {filteredSessions.length === 1 ? 'session' : 'sessions'}
-            </span>
-          </div>
-
-          {/* Loading state */}
-          {sessionsLoading ? (
-            <div className="flex min-h-[360px] flex-col items-center justify-center gap-3">
-              <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
-              <p className="text-xs font-bold tracking-wider uppercase text-slate-400">
-                Loading session schedule...
-              </p>
-            </div>
-          ) : filteredSessions.length === 0 ? (
-            <div className="flex min-h-[360px] flex-col items-center justify-center p-12 text-center">
-              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-                <CalendarDays className="h-8 w-8" />
-              </div>
-              <h3 className="text-xl font-bold text-slate-900">
-                No sessions found
-              </h3>
-              <p className="mt-1 max-w-sm text-sm font-medium text-slate-400">
-                {filterTab === 'all'
-                  ? 'No individual sessions have been generated for this class yet.'
-                  : `There are no sessions currently marked as ${filterTab}.`}
-              </p>
-              {filterTab === 'all' && (
-                <button
-                  onClick={openAddModal}
-                  className="mt-5 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-md shadow-emerald-200 transition-all hover:bg-emerald-700"
-                >
-                  <Plus className="h-4 w-4" /> Add First Session
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/50">
-                    <th className="px-8 py-4 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
-                      Date & Day
-                    </th>
-                    <th className="px-8 py-4 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
-                      Time Frame
-                    </th>
-                    <th className="px-8 py-4 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 text-center">
-                      Status
-                    </th>
-                    <th className="px-8 py-4 text-right text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-50">
-                  {filteredSessions.map((session) => (
-                    <SessionRow
-                      key={session.id}
-                      session={session}
-                      onCancel={handleCancelSession}
-                      onReschedule={openReschedule}
-                    />
-                  ))}
-                </tbody>
-              </table>
             </div>
           )}
         </div>
-      </main>
+      </Card>
 
-      {/* --- RESCHEDULE MODAL --- */}
-      {rescheduleSession && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200">
-          <div
-            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
-            onClick={closeReschedule}
-          />
-          <div className="relative w-full max-w-lg overflow-hidden rounded-[2.5rem] bg-white shadow-2xl animate-in zoom-in-95 duration-200">
-            <header className="sticky top-0 flex items-center justify-between border-b border-slate-100 bg-white px-8 py-6">
-              <div>
-                <h2 className="text-xl font-black tracking-tight text-slate-900">
-                  Reschedule Session
-                </h2>
-                <p className="mt-1 text-xs font-medium text-slate-400">
-                  Original:{' '}
-                  <span className="font-bold text-slate-600">
-                    {formatDate(rescheduleSession.session_date)}
-                  </span>{' '}
-                  at {formatTime(rescheduleSession.start_time)}
-                </p>
-              </div>
+      {/* Metrics */}
+      <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatTile
+          label="Total sessions"
+          value={stats.total}
+          icon={<CalendarDays />}
+          tone="bg-brand-600 text-white"
+          loading={sessionsLoading}
+        />
+        <StatTile
+          label="Scheduled"
+          value={stats.scheduled}
+          icon={<CalendarCheck />}
+          tone="bg-brand-500 text-white"
+          loading={sessionsLoading}
+        />
+        <StatTile
+          label="Rescheduled"
+          value={stats.rescheduled}
+          icon={<RefreshCw />}
+          tone="bg-accent-500 text-white"
+          loading={sessionsLoading}
+        />
+        <StatTile
+          label="Cancelled"
+          value={stats.cancelled}
+          icon={<CalendarX />}
+          tone="bg-red-500 text-white"
+          loading={sessionsLoading}
+        />
+      </section>
+
+      {/* Sessions list */}
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="-mx-1 flex gap-1 overflow-x-auto px-1">
+            {(
+              [
+                { id: 'all', label: 'All' },
+                { id: 'scheduled', label: 'Scheduled' },
+                { id: 'rescheduled', label: 'Rescheduled' },
+                { id: 'cancelled', label: 'Cancelled' },
+              ] as const
+            ).map((tab) => (
               <button
+                key={tab.id}
                 type="button"
-                onClick={closeReschedule}
-                className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-50 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+                onClick={() => setFilterTab(tab.id)}
+                className={cn(
+                  'whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors',
+                  filterTab === tab.id
+                    ? 'bg-brand-50 text-brand-700'
+                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800',
+                )}
               >
-                <X className="h-4 w-4" />
+                {tab.label}
               </button>
-            </header>
+            ))}
+          </div>
 
-            <form onSubmit={handleReschedule} className="space-y-6 p-8">
-              <div className="space-y-2">
-                <label className="ml-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                  New Session Date
-                </label>
-                <input
-                  type="date"
-                  value={rescheduleDate}
-                  onChange={(event) => setRescheduleDate(event.target.value)}
-                  className="w-full rounded-2xl border border-slate-100 bg-slate-50/50 px-5 py-4 text-sm font-bold text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/5"
+          <span className="text-sm text-slate-500">
+            Showing {filteredSessions.length}{' '}
+            {filteredSessions.length === 1 ? 'session' : 'sessions'}
+          </span>
+        </div>
+
+        {sessionsLoading ? (
+          <div className="space-y-3 p-4">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-16" />
+            ))}
+          </div>
+        ) : filteredSessions.length === 0 ? (
+          <div className="p-4">
+            <EmptyState
+              icon={<CalendarDays />}
+              title="No sessions found"
+              description={
+                filterTab === 'all'
+                  ? 'No individual sessions have been generated for this class yet.'
+                  : `There are no sessions currently marked as ${filterTab}.`
+              }
+              action={
+                filterTab === 'all' ? (
+                  <Button onClick={openAddModal}>
+                    <Plus className="h-4 w-4" /> Add first session
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
+        ) : (
+          <ul className="space-y-3 p-4">
+            {filteredSessions.map((session) => (
+              <SessionRow
+                key={session.id}
+                session={session}
+                onCancel={handleCancelSession}
+                onReschedule={openReschedule}
+              />
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      {/* Reschedule modal */}
+      {rescheduleSession && (
+        <AdminModal
+          title="Reschedule session"
+          description={
+            <>
+              Original:{' '}
+              <span className="font-semibold text-slate-700">
+                {formatDate(rescheduleSession.session_date)}
+              </span>{' '}
+              at {formatTime(rescheduleSession.start_time)}
+            </>
+          }
+          onClose={closeReschedule}
+        >
+          <form
+            onSubmit={handleReschedule}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <AdminModalBody>
+              <Field
+                label="New session date"
+                type="date"
+                value={rescheduleDate}
+                onChange={(event) => setRescheduleDate(event.target.value)}
+                required
+              />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label="Start time"
+                  type="time"
+                  value={rescheduleStartTime}
+                  onChange={(event) =>
+                    setRescheduleStartTime(event.target.value)
+                  }
+                  required
+                />
+                <Field
+                  label="End time"
+                  type="time"
+                  value={rescheduleEndTime}
+                  onChange={(event) => setRescheduleEndTime(event.target.value)}
                   required
                 />
               </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <label className="ml-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                    Start Time
-                  </label>
-                  <input
-                    type="time"
-                    value={rescheduleStartTime}
-                    onChange={(event) =>
-                      setRescheduleStartTime(event.target.value)
-                    }
-                    className="w-full rounded-2xl border border-slate-100 bg-slate-50/50 px-5 py-4 text-sm font-bold text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/5"
-                    required
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <label className="ml-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                    End Time
-                  </label>
-                  <input
-                    type="time"
-                    value={rescheduleEndTime}
-                    onChange={(event) =>
-                      setRescheduleEndTime(event.target.value)
-                    }
-                    className="w-full rounded-2xl border border-slate-100 bg-slate-50/50 px-5 py-4 text-sm font-bold text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/5"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-4">
-                <button
-                  type="button"
-                  onClick={closeReschedule}
-                  disabled={rescheduling}
-                  className="px-6 py-3 text-xs font-bold uppercase tracking-widest text-slate-400 hover:text-slate-600 transition"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={rescheduling}
-                  className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-8 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-200 transition hover:bg-emerald-700 disabled:opacity-50"
-                >
-                  {rescheduling ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Check className="h-4 w-4" />
-                  )}
-                  {rescheduling ? 'Updating...' : 'Save Reschedule'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+            </AdminModalBody>
+            <AdminModalFooter>
+              <Button
+                variant="secondary"
+                onClick={closeReschedule}
+                disabled={rescheduling}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" loading={rescheduling}>
+                {!rescheduling && <Check className="h-4 w-4" />}
+                {rescheduling ? 'Updating…' : 'Save reschedule'}
+              </Button>
+            </AdminModalFooter>
+          </form>
+        </AdminModal>
       )}
 
-      {/* --- ADD SESSION MODAL --- */}
+      {/* Add session modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200">
-          <div
-            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
-            onClick={() => setShowAddModal(false)}
-          />
-          <div className="relative w-full max-w-lg overflow-hidden rounded-[2.5rem] bg-white shadow-2xl animate-in zoom-in-95 duration-200">
-            <header className="sticky top-0 flex items-center justify-between border-b border-slate-100 bg-white px-8 py-6">
-              <div>
-                <h2 className="text-xl font-black tracking-tight text-slate-900">
-                  Schedule Class Session
-                </h2>
-                <p className="mt-1 text-xs font-medium text-slate-400">
-                  {selectedClass?.name ?? 'Add new single date meeting'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAddModal(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-50 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </header>
-
-            <form onSubmit={handleCreateSession} className="space-y-6 p-8">
-              <div className="space-y-2">
-                <label className="ml-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                  Meeting Date
-                </label>
-                <input
-                  type="date"
-                  value={sessionDate}
-                  onChange={(event) => setSessionDate(event.target.value)}
-                  className="w-full rounded-2xl border border-slate-100 bg-slate-50/50 px-5 py-4 text-sm font-bold text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/5"
+        <AdminModal
+          title="Schedule class session"
+          description={selectedClass?.name ?? 'Add new single date meeting'}
+          onClose={() => setShowAddModal(false)}
+        >
+          <form
+            onSubmit={handleCreateSession}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <AdminModalBody>
+              <Field
+                label="Meeting date"
+                type="date"
+                value={sessionDate}
+                onChange={(event) => setSessionDate(event.target.value)}
+                required
+              />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label="Start time"
+                  type="time"
+                  value={sessionStartTime}
+                  onChange={(event) => setSessionStartTime(event.target.value)}
+                  required
+                />
+                <Field
+                  label="End time"
+                  type="time"
+                  value={sessionEndTime}
+                  onChange={(event) => setSessionEndTime(event.target.value)}
                   required
                 />
               </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <label className="ml-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                    Start Time
-                  </label>
-                  <input
-                    type="time"
-                    value={sessionStartTime}
-                    onChange={(event) =>
-                      setSessionStartTime(event.target.value)
-                    }
-                    className="w-full rounded-2xl border border-slate-100 bg-slate-50/50 px-5 py-4 text-sm font-bold text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/5"
-                    required
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <label className="ml-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                    End Time
-                  </label>
-                  <input
-                    type="time"
-                    value={sessionEndTime}
-                    onChange={(event) => setSessionEndTime(event.target.value)}
-                    className="w-full rounded-2xl border border-slate-100 bg-slate-50/50 px-5 py-4 text-sm font-bold text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/5"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <label className="ml-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                  Initial Status
-                </label>
+              <div>
+                <FieldLabel htmlFor="session-status">Initial status</FieldLabel>
                 <select
+                  id="session-status"
                   value={sessionStatus}
                   onChange={(event) =>
                     setSessionStatus(
@@ -698,7 +601,7 @@ function AdminSessionsPage() {
                         'scheduled' | 'cancelled' | 'rescheduled',
                     )
                   }
-                  className="w-full rounded-2xl border border-slate-100 bg-slate-50/50 px-5 py-4 text-sm font-bold text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/5"
+                  className={selectClasses}
                 >
                   <option value="scheduled">Scheduled</option>
                   <option value="cancelled">Cancelled</option>
@@ -706,41 +609,55 @@ function AdminSessionsPage() {
                 </select>
               </div>
 
-              {createError && (
-                <div className="rounded-xl border border-red-100 bg-red-50 p-4 text-xs font-bold text-red-700">
-                  {createError}
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-3 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  disabled={creatingSession}
-                  className="px-6 py-3 text-xs font-bold uppercase tracking-widest text-slate-400 hover:text-slate-600 transition"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={creatingSession}
-                  className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-8 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-200 transition hover:bg-emerald-700 disabled:opacity-50"
-                >
-                  {creatingSession ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Check className="h-4 w-4" />
-                  )}
-                  {creatingSession ? 'Creating...' : 'Create Session'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+              {createError && <Alert variant="error">{createError}</Alert>}
+            </AdminModalBody>
+            <AdminModalFooter>
+              <Button
+                variant="secondary"
+                onClick={() => setShowAddModal(false)}
+                disabled={creatingSession}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" loading={creatingSession}>
+                {!creatingSession && <Check className="h-4 w-4" />}
+                {creatingSession ? 'Creating…' : 'Create session'}
+              </Button>
+            </AdminModalFooter>
+          </form>
+        </AdminModal>
       )}
-    </div>
+    </main>
   )
+}
+
+const STATUS_META: Record<
+  AdminSession['status'],
+  {
+    label: string
+    variant: 'info' | 'warning' | 'danger'
+    border: string
+    chip: 'brand' | 'amber' | 'red'
+  }
+> = {
+  scheduled: {
+    label: 'Scheduled',
+    variant: 'info',
+    border: 'border-l-brand-500',
+    chip: 'brand',
+  },
+  rescheduled: {
+    label: 'Rescheduled',
+    variant: 'warning',
+    border: 'border-l-amber-400',
+    chip: 'amber',
+  },
+  cancelled: {
+    label: 'Cancelled',
+    variant: 'danger',
+    border: 'border-l-red-400',
+    chip: 'red',
+  },
 }
 
 function SessionRow({
@@ -754,97 +671,98 @@ function SessionRow({
 }) {
   const isCancelled = session.status === 'cancelled'
   const sessionDayName = getWeekdayName(session.session_date)
+  const meta = STATUS_META[session.status]
 
   return (
-    <tr className="group hover:bg-emerald-50/30 transition-colors">
-      <td className="px-8 py-5">
-        <div className="font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
-          {formatDate(session.session_date)}
-        </div>
-        <p className="text-[11px] font-semibold text-slate-400 mt-0.5">
-          {sessionDayName}
-        </p>
-      </td>
-
-      <td className="px-8 py-5">
-        <div className="inline-flex items-center gap-1.5 font-bold text-xs text-slate-700">
-          <Clock className="h-3.5 w-3.5 text-slate-400" />
-          {formatTime(session.start_time)} – {formatTime(session.end_time)}
-        </div>
-      </td>
-
-      <td className="px-8 py-5 text-center">
-        <StatusBadge status={session.status} />
-      </td>
-
-      <td className="px-8 py-5 text-right">
-        <div className="flex items-center justify-end gap-2">
-          {!isCancelled ? (
-            <>
-              <button
-                type="button"
-                onClick={() => onReschedule(session)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-600 shadow-sm transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
-              >
-                <RefreshCw className="h-3 w-3" />
-                Reschedule
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onCancel(session)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-400 shadow-sm transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
-              >
-                <Ban className="h-3 w-3" />
-                Cancel
-              </button>
-            </>
-          ) : (
-            <span className="text-xs font-bold text-slate-300 italic">
-              Cancelled
-            </span>
-          )}
-        </div>
-      </td>
-    </tr>
-  )
-}
-
-function StatusBadge({ status }: { status: AdminSession['status'] }) {
-  const styles = {
-    scheduled: 'bg-emerald-50 text-emerald-700 border-emerald-100',
-    cancelled: 'bg-rose-50 text-rose-700 border-rose-100',
-    rescheduled: 'bg-amber-50 text-amber-700 border-amber-100',
-  }
-
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[10px] font-black uppercase tracking-widest ${styles[status]}`}
+    <li
+      className={cn(
+        'flex flex-col gap-3 rounded-lg border border-l-4 border-slate-100 p-3 transition-colors hover:bg-slate-50 sm:flex-row sm:items-center',
+        meta.border,
+      )}
     >
-      <span className="h-1 w-1 rounded-full bg-current" />
-      {status}
-    </span>
+      <div className="flex min-w-0 flex-1 items-center gap-4">
+        <DateChip date={session.session_date} tone={meta.chip} />
+        <div className="min-w-0 flex-1">
+          <p
+            className={cn(
+              'font-semibold text-ink',
+              isCancelled && 'text-slate-500 line-through',
+            )}
+          >
+            {formatDate(session.session_date)}
+          </p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
+            <span>{sessionDayName}</span>
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3.5 w-3.5" />
+              {formatTime(session.start_time)} – {formatTime(session.end_time)}
+            </span>
+          </p>
+        </div>
+        <Badge variant={meta.variant} dot className="shrink-0">
+          {meta.label}
+        </Badge>
+      </div>
+
+      {!isCancelled && (
+        <div className="flex items-center gap-2 sm:justify-end">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => onReschedule(session)}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Reschedule
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onCancel(session)}
+            className="text-red-600 hover:bg-red-50 hover:text-red-700"
+          >
+            <Ban className="h-3.5 w-3.5" />
+            Cancel
+          </Button>
+        </div>
+      )}
+    </li>
   )
 }
 
-function StatBadge({
+function StatTile({
   label,
   value,
-  color = 'text-slate-800 bg-white border-slate-200/80',
+  icon,
+  tone,
+  loading,
 }: {
   label: string
   value: number
-  color?: string
+  icon: ReactNode
+  tone: string
+  loading: boolean
 }) {
   return (
-    <div
-      className={`rounded-2xl border p-4 shadow-sm backdrop-blur-sm transition ${color}`}
-    >
-      <p className="text-[10px] font-black uppercase tracking-wider opacity-60">
-        {label}
-      </p>
-      <p className="mt-1 text-2xl font-black">{value}</p>
-    </div>
+    <Card className="flex items-center justify-between gap-3 p-4">
+      <div className="min-w-0">
+        <p className="truncate text-sm text-slate-500">{label}</p>
+        {loading ? (
+          <Skeleton className="mt-1.5 h-7 w-10" />
+        ) : (
+          <p className="mt-0.5 font-display text-2xl font-extrabold text-ink">
+            {value}
+          </p>
+        )}
+      </div>
+      <span
+        className={cn(
+          'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl [&>svg]:h-5 [&>svg]:w-5',
+          tone,
+        )}
+      >
+        {icon}
+      </span>
+    </Card>
   )
 }
 

@@ -101,6 +101,8 @@ export type AdminClass = {
   start_time: string
   end_time: string
   status: 'draft' | 'open' | 'closed' | 'cancelled'
+  /** Uploaded class photo (null/absent until one is uploaded). */
+  image_url?: string | null
   schools: {
     id: string
     name: string
@@ -118,19 +120,7 @@ export async function getAdminClasses() {
     .from('classes')
     .select(
       `
-      id,
-      school_id,
-      name,
-      description,
-      capacity,
-      price_cents,
-      currency,
-      start_date,
-      end_date,
-      day_of_week,
-      start_time,
-      end_time,
-      status,
+      *,
       schools (
         id,
         name
@@ -179,6 +169,7 @@ export async function createAdminClass(input: {
   start_time: string
   end_time: string
   status: 'draft' | 'open' | 'closed' | 'cancelled'
+  image_url?: string | null
 }) {
   const { data, error } = await supabase
     .from('classes')
@@ -195,22 +186,12 @@ export async function createAdminClass(input: {
       start_time: input.start_time,
       end_time: input.end_time,
       status: input.status,
+      // Only send image_url when provided, so this works before the column exists.
+      ...(input.image_url !== undefined ? { image_url: input.image_url } : {}),
     })
     .select(
       `
-      id,
-      school_id,
-      name,
-      description,
-      capacity,
-      price_cents,
-      currency,
-      start_date,
-      end_date,
-      day_of_week,
-      start_time,
-      end_time,
-      status,
+      *,
       schools (
         id,
         name
@@ -241,27 +222,20 @@ export async function updateAdminClass(
     start_time: string
     end_time: string
     status: 'draft' | 'open' | 'closed' | 'cancelled'
+    image_url?: string | null
   },
 ) {
+  // Only send image_url when provided, so this works before the column exists.
+  const { image_url, ...rest } = input
+  const payload = image_url !== undefined ? { ...rest, image_url } : rest
+
   const { data, error } = await supabase
     .from('classes')
-    .update(input)
+    .update(payload)
     .eq('id', classId)
     .select(
       `
-      id,
-      school_id,
-      name,
-      description,
-      capacity,
-      price_cents,
-      currency,
-      start_date,
-      end_date,
-      day_of_week,
-      start_time,
-      end_time,
-      status,
+      *,
       schools (
         id,
         name
@@ -703,7 +677,9 @@ export async function rejectCancellationRequest(requestId: string) {
   }
 }
 function normalizeCancellationRequest(raw: any): AdminCancellationRequest {
-  const reg = Array.isArray(raw.registrations) ? raw.registrations[0] ?? null : raw.registrations ?? null
+  const reg = Array.isArray(raw.registrations)
+    ? (raw.registrations[0] ?? null)
+    : (raw.registrations ?? null)
 
   return {
     ...raw,
@@ -711,17 +687,17 @@ function normalizeCancellationRequest(raw: any): AdminCancellationRequest {
       ? {
           ...reg,
           children: Array.isArray(reg.children)
-            ? reg.children[0] ?? null
-            : reg.children ?? null,
+            ? (reg.children[0] ?? null)
+            : (reg.children ?? null),
           classes: Array.isArray(reg.classes)
-            ? reg.classes[0] ?? null
-            : reg.classes ?? null,
+            ? (reg.classes[0] ?? null)
+            : (reg.classes ?? null),
           sessions: Array.isArray(reg.sessions)
-            ? reg.sessions[0] ?? null
-            : reg.sessions ?? null,
+            ? (reg.sessions[0] ?? null)
+            : (reg.sessions ?? null),
           orders: Array.isArray(reg.orders)
-            ? reg.orders[0] ?? null
-            : reg.orders ?? null,
+            ? (reg.orders[0] ?? null)
+            : (reg.orders ?? null),
         }
       : null,
   }

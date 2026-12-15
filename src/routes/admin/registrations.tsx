@@ -1,25 +1,40 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  AlertCircle,
   Calendar,
   CalendarDays,
   CheckCircle2,
-  ChevronLeft,
   Clock,
-  CreditCard,
-  Filter,
+  Hourglass,
   Loader2,
   Mail,
   RefreshCw,
-  Search,
-  User,
   Users,
   X,
+  XCircle,
 } from 'lucide-react'
 
 import { getAdminRegistrations, isAdmin } from '@/lib/admin'
 import type { AdminRegistration } from '@/lib/admin'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { Card } from '@/components/ui/Card'
+import { Badge } from '@/components/ui/Badge'
+import { Button } from '@/components/ui/Button'
+import { Alert } from '@/components/ui/Alert'
+import { EmptyState } from '@/components/ui/EmptyState'
+import {
+  BackLink,
+  FilterPills,
+  InitialsAvatar,
+  SearchInput,
+  SummaryTile,
+  orderStatusMeta,
+  registrationStatusMeta,
+  selectClasses,
+  tdClasses,
+  thClasses,
+} from '@/components/admin-lists/AdminListParts'
+import { cn } from '@/lib/cn'
 
 export const Route = createFileRoute('/admin/registrations')({
   component: AdminRegistrationsPage,
@@ -27,6 +42,13 @@ export const Route = createFileRoute('/admin/registrations')({
 
 type StatusFilter =
   'all' | 'pending' | 'confirmed' | 'cancellation_requested' | 'cancelled'
+
+const STATUS_BORDER: Record<AdminRegistration['status'], string> = {
+  confirmed: 'border-l-emerald-500',
+  pending: 'border-l-amber-400',
+  cancellation_requested: 'border-l-amber-500',
+  cancelled: 'border-l-red-400',
+}
 
 function AdminRegistrationsPage() {
   const [registrations, setRegistrations] = useState<AdminRegistration[]>([])
@@ -127,321 +149,222 @@ function AdminRegistrationsPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
       </div>
     )
   }
 
+  const hasFilters = Boolean(
+    searchQuery || classFilter || statusFilter !== 'all',
+  )
+
+  const statusOptions: ReadonlyArray<{ id: StatusFilter; label: string }> = [
+    { id: 'all', label: 'All' },
+    { id: 'confirmed', label: 'Confirmed' },
+    { id: 'pending', label: 'Pending' },
+    { id: 'cancellation_requested', label: 'Cancel requested' },
+    { id: 'cancelled', label: 'Cancelled' },
+  ]
+
   return (
-    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-emerald-50/70 via-slate-50 to-white pb-20">
-      <main className="mx-auto max-w-7xl px-6 py-10 lg:px-8">
-        {/* BACK BREADCRUMB */}
-        <div className="mb-6">
-          <Link
-            to="/admin"
-            className="group inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-slate-500 shadow-sm border border-slate-200/80 transition-all hover:border-emerald-200 hover:text-emerald-700 hover:shadow"
-          >
-            <ChevronLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5" />
-            Back to Dashboard
-          </Link>
-        </div>
+    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <BackLink />
 
-        {/* HEADER SECTION */}
-        <header className="mb-10 flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between animate-in fade-in duration-500">
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="h-px w-8 bg-emerald-600"></span>
-              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-600">
-                Enrollment Overview
-              </p>
-            </div>
-            <h1 className="text-4xl font-black tracking-tight text-slate-900">
-              Parent Registrations
-            </h1>
-            <p className="mt-2 text-base font-medium text-slate-500">
-              Monitor active signups, track student statuses, and review
-              invoices.
-            </p>
-          </div>
-
-          <button
-            type="button"
+      <PageHeader
+        eyebrow="Admin"
+        title="Registrations"
+        description="Monitor signups, track student statuses and review invoices."
+        action={
+          <Button
+            variant="secondary"
             onClick={() => loadRegistrations(true)}
             disabled={refreshing}
-            className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-6 py-3.5 text-sm font-bold text-slate-700 shadow-sm transition-all hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 active:scale-95 disabled:opacity-50"
           >
             <RefreshCw
-              className={`h-4 w-4 ${refreshing ? 'animate-spin text-emerald-600' : ''}`}
+              className={cn('h-4 w-4', refreshing && 'animate-spin')}
             />
-            {refreshing ? 'Refreshing...' : 'Refresh List'}
-          </button>
-        </header>
+            {refreshing ? 'Refreshing...' : 'Refresh'}
+          </Button>
+        }
+      />
 
-        {error && (
-          <div className="mb-8 flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50/80 px-5 py-4 text-sm font-semibold text-red-800 shadow-sm backdrop-blur-sm">
-            <AlertCircle className="h-5 w-5 shrink-0 text-red-600" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        {/* STATS OVERVIEW CARDS */}
-        <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <MetricCard label="Total Enrolled" value={stats.total} />
-          <MetricCard
-            label="Confirmed"
-            value={stats.confirmed}
-            color="text-emerald-700 bg-emerald-50/70 border-emerald-200/70"
-          />
-          <MetricCard
-            label="Pending Action"
-            value={stats.pending}
-            color="text-amber-700 bg-amber-50/70 border-amber-200/70"
-          />
-          <MetricCard
-            label="Cancellation Req."
-            value={stats.cancellations}
-            color="text-rose-700 bg-rose-50/70 border-rose-200/70"
-          />
+      {error && (
+        <div className="mb-6">
+          <Alert variant="error">{error}</Alert>
         </div>
+      )}
 
-        {/* FILTER & SEARCH CONTROL CARD */}
-        <div className="mb-8 rounded-[2.5rem] border border-emerald-100/80 bg-white/90 p-6 shadow-xl shadow-emerald-500/5 backdrop-blur-md">
-          <div className="grid gap-4 md:grid-cols-12 md:items-center">
-            {/* Search input */}
-            <div className="md:col-span-6 relative">
-              <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Search child, parent, or email..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full rounded-2xl border border-slate-200/80 bg-slate-50/70 pl-11 pr-10 py-3.5 text-sm font-bold text-slate-800 placeholder:text-slate-400 placeholder:font-normal outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/10"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
+      {/* Summary tiles */}
+      <section className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <SummaryTile
+          icon={<Users />}
+          label="Total"
+          value={stats.total}
+          tone="blue"
+        />
+        <SummaryTile
+          icon={<CheckCircle2 />}
+          label="Confirmed"
+          value={stats.confirmed}
+          tone="green"
+        />
+        <SummaryTile
+          icon={<Hourglass />}
+          label="Pending"
+          value={stats.pending}
+          tone="amber"
+        />
+        <SummaryTile
+          icon={<XCircle />}
+          label="Cancel requests"
+          value={stats.cancellations}
+          tone="pink"
+          highlight={stats.cancellations > 0}
+        />
+      </section>
 
-            {/* Class filter dropdown */}
-            <div className="md:col-span-3">
-              <select
-                value={classFilter}
-                onChange={(e) => setClassFilter(e.target.value)}
-                className="w-full rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-3.5 text-sm font-bold text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/10"
-              >
-                <option value="">All Classes</option>
-                {classes.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Status filter dropdown */}
-            <div className="md:col-span-3">
-              <select
-                value={statusFilter}
-                onChange={(e) =>
-                  setStatusFilter(e.target.value as StatusFilter)
-                }
-                className="w-full rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-3.5 text-sm font-bold text-slate-800 outline-none transition focus:border-emerald-500 focus:bg-white focus:ring-4 focus:ring-emerald-500/10"
-              >
-                <option value="all">All Statuses</option>
-                <option value="confirmed">Confirmed</option>
-                <option value="pending">Pending</option>
-                <option value="cancellation_requested">
-                  Cancellation Requested
-                </option>
-                <option value="cancelled">Cancelled</option>
-              </select>
-            </div>
-          </div>
+      {/* Toolbar */}
+      <section className="mb-6 flex flex-col gap-3">
+        <div className="flex flex-col gap-3 md:flex-row">
+          <SearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search child, parent, email or class"
+            className="flex-1"
+          />
+          <select
+            value={classFilter}
+            onChange={(e) => setClassFilter(e.target.value)}
+            aria-label="Filter by class"
+            className={cn(selectClasses, 'md:w-64')}
+          >
+            <option value="">All classes</option>
+            {classes.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
         </div>
+        <FilterPills
+          label="Filter by status"
+          options={statusOptions}
+          value={statusFilter}
+          onChange={setStatusFilter}
+        />
+      </section>
 
-        {/* REGISTRATIONS TABLE CARD */}
-        <div className="overflow-hidden rounded-[2.5rem] border border-emerald-100/80 bg-white shadow-xl shadow-emerald-500/5">
-          {/* Header count banner */}
-          <div className="flex items-center justify-between border-b border-slate-100 px-8 py-5">
-            <div>
-              <h2 className="text-lg font-black tracking-tight text-slate-900">
-                Registered Students
-              </h2>
-              <p className="text-xs font-medium text-slate-400">
-                Showing {filteredRegistrations.length}{' '}
-                {filteredRegistrations.length === 1 ? 'record' : 'records'}
-              </p>
-            </div>
-          </div>
+      {filteredRegistrations.length === 0 ? (
+        <EmptyState
+          icon={<CalendarDays />}
+          title="No registrations found"
+          description={
+            hasFilters
+              ? 'No students match your selected filters. Try clearing your search.'
+              : 'There are no parent registrations in the system yet.'
+          }
+          action={
+            hasFilters && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSearchQuery('')
+                  setClassFilter('')
+                  setStatusFilter('all')
+                }}
+              >
+                <X className="h-4 w-4" /> Clear filters
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <>
+          <p className="mb-3 text-sm text-slate-500" aria-live="polite">
+            Showing {filteredRegistrations.length} of {registrations.length}{' '}
+            {registrations.length === 1 ? 'record' : 'records'}
+          </p>
 
-          {filteredRegistrations.length === 0 ? (
-            <div className="flex min-h-[360px] flex-col items-center justify-center p-12 text-center">
-              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-                <CalendarDays className="h-8 w-8" />
-              </div>
-              <h3 className="text-xl font-bold text-slate-900">
-                No registrations found
-              </h3>
-              <p className="mt-1 max-w-sm text-sm font-medium text-slate-400">
-                {searchQuery || classFilter || statusFilter !== 'all'
-                  ? 'No students match your selected filters. Try clearing your search parameters.'
-                  : 'There are no parent registrations submitted in the system yet.'}
-              </p>
-              {(searchQuery || classFilter || statusFilter !== 'all') && (
-                <button
-                  onClick={() => {
-                    setSearchQuery('')
-                    setClassFilter('')
-                    setStatusFilter('all')
-                  }}
-                  className="mt-5 inline-flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-2 text-xs font-bold text-slate-600 transition-all hover:bg-slate-200"
-                >
-                  Clear all filters
-                </button>
-              )}
-            </div>
-          ) : (
+          {/* Desktop table */}
+          <Card className="hidden overflow-hidden md:block">
             <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/50">
-                    <th className="px-8 py-4 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
-                      Child
-                    </th>
-                    <th className="px-8 py-4 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
-                      Parent Contact
-                    </th>
-                    <th className="px-8 py-4 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
-                      Class & Schedule
-                    </th>
-                    <th className="px-8 py-4 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 text-center">
-                      Payment
-                    </th>
-                    <th className="px-8 py-4 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 text-center">
-                      Status
-                    </th>
-                    <th className="px-8 py-4 text-right text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
-                      Submitted
-                    </th>
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50">
+                  <tr>
+                    <th className={thClasses}>Child</th>
+                    <th className={thClasses}>Parent</th>
+                    <th className={thClasses}>Class & session</th>
+                    <th className={thClasses}>Payment</th>
+                    <th className={thClasses}>Status</th>
+                    <th className={cn(thClasses, 'text-right')}>Submitted</th>
                   </tr>
                 </thead>
-
-                <tbody className="divide-y divide-slate-50">
+                <tbody>
                   {filteredRegistrations.map((registration) => {
                     const child = registration.children
                     const parent = child?.profiles
                     const session = registration.sessions
                     const order = registration.orders
-
-                    const childInitials = child
-                      ? `${child.first_name?.[0] ?? ''}${child.last_name?.[0] ?? ''}`.toUpperCase()
-                      : '?'
+                    const status = registrationStatusMeta(registration.status)
 
                     return (
                       <tr
                         key={registration.id}
-                        className="group hover:bg-emerald-50/30 transition-colors"
+                        className="border-t border-slate-100 transition-colors hover:bg-slate-50/70"
                       >
-                        {/* Child info with Avatar */}
-                        <td className="px-8 py-5">
+                        <td className={tdClasses}>
                           <div className="flex items-center gap-3">
-                            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100/70 font-black text-xs text-emerald-800 shadow-sm border border-emerald-200/50">
-                              {childInitials}
-                            </div>
-                            <div>
-                              <p className="font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
-                                {child
-                                  ? `${child.first_name} ${child.last_name}`
-                                  : 'Unknown child'}
-                              </p>
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                                Student
-                              </span>
-                            </div>
+                            <InitialsAvatar
+                              firstName={child?.first_name}
+                              lastName={child?.last_name}
+                            />
+                            <span className="font-semibold text-ink">
+                              {child
+                                ? `${child.first_name} ${child.last_name}`
+                                : 'Unknown child'}
+                            </span>
                           </div>
                         </td>
 
-                        {/* Parent contact */}
-                        <td className="px-8 py-5">
-                          <div className="font-bold text-slate-800 text-sm">
+                        <td className={tdClasses}>
+                          <div className="font-medium text-slate-700">
                             {parent?.full_name || 'Unknown parent'}
                           </div>
                           {parent?.email && (
-                            <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium mt-0.5">
-                              <Mail className="h-3 w-3 text-slate-400" />
-                              <span className="truncate max-w-[180px]">
+                            <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
+                              <Mail className="h-3 w-3 shrink-0" />
+                              <span className="max-w-[200px] truncate">
                                 {parent.email}
                               </span>
                             </div>
                           )}
                         </td>
 
-                        {/* Class and Session info */}
-                        <td className="px-8 py-5">
-                          <div className="font-bold text-slate-900 text-sm">
+                        <td className={tdClasses}>
+                          <div className="font-medium text-slate-700">
                             {registration.classes?.name || 'Class not assigned'}
                           </div>
+                          <SessionLine session={session} />
+                        </td>
 
-                          {session ? (
-                            <div className="flex items-center gap-2 mt-1 text-xs text-slate-500 font-medium">
-                              <span className="inline-flex items-center gap-1">
-                                <Calendar className="h-3 w-3 text-emerald-600" />
-                                {formatDate(session.session_date)}
-                              </span>
-                              <span>•</span>
-                              <span className="inline-flex items-center gap-1">
-                                <Clock className="h-3 w-3 text-slate-400" />
-                                {formatTime(session.start_time)}
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="text-xs text-slate-400 italic">
-                              No single session assigned
-                            </span>
+                        <td className={tdClasses}>
+                          <PaymentCell order={order} />
+                        </td>
+
+                        <td className={tdClasses}>
+                          <Badge variant={status.variant} dot>
+                            {status.label}
+                          </Badge>
+                        </td>
+
+                        <td
+                          className={cn(
+                            tdClasses,
+                            'whitespace-nowrap text-right text-xs text-slate-500',
                           )}
-                        </td>
-
-                        {/* Payment details */}
-                        <td className="px-8 py-5 text-center">
-                          {order ? (
-                            <div className="inline-flex flex-col items-center">
-                              <PaymentBadge status={order.status} />
-                              <span className="mt-1 text-xs font-black text-slate-800">
-                                {(order.amount_cents / 100).toLocaleString(
-                                  'en-US',
-                                  {
-                                    style: 'currency',
-                                    currency: order.currency.toUpperCase(),
-                                  },
-                                )}
-                              </span>
-                            </div>
-                          ) : (
-                            <span className="text-xs font-bold text-slate-400 italic">
-                              No invoice
-                            </span>
-                          )}
-                        </td>
-
-                        {/* Registration status */}
-                        <td className="px-8 py-5 text-center">
-                          <RegistrationStatusBadge
-                            status={registration.status}
-                          />
-                        </td>
-
-                        {/* Date registered */}
-                        <td className="px-8 py-5 text-right">
-                          <span className="text-xs font-bold text-slate-500">
-                            {formatDateTime(registration.registered_at)}
-                          </span>
+                        >
+                          {formatDateTime(registration.registered_at)}
                         </td>
                       </tr>
                     )
@@ -449,89 +372,113 @@ function AdminRegistrationsPage() {
                 </tbody>
               </table>
             </div>
-          )}
-        </div>
-      </main>
-    </div>
+          </Card>
+
+          {/* Mobile cards */}
+          <div className="space-y-3 md:hidden">
+            {filteredRegistrations.map((registration) => {
+              const child = registration.children
+              const parent = child?.profiles
+              const session = registration.sessions
+              const order = registration.orders
+              const status = registrationStatusMeta(registration.status)
+
+              return (
+                <Card
+                  key={registration.id}
+                  className={cn(
+                    'border-l-4 p-4',
+                    STATUS_BORDER[registration.status],
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <InitialsAvatar
+                        firstName={child?.first_name}
+                        lastName={child?.last_name}
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-ink">
+                          {child
+                            ? `${child.first_name} ${child.last_name}`
+                            : 'Unknown child'}
+                        </p>
+                        <p className="truncate text-xs text-slate-500">
+                          {parent?.full_name || 'Unknown parent'}
+                          {parent?.email ? ` · ${parent.email}` : ''}
+                        </p>
+                      </div>
+                    </div>
+                    <Badge variant={status.variant} dot className="shrink-0">
+                      {status.label}
+                    </Badge>
+                  </div>
+
+                  <div className="mt-3 border-t border-slate-100 pt-3 text-sm">
+                    <p className="font-medium text-slate-700">
+                      {registration.classes?.name || 'Class not assigned'}
+                    </p>
+                    <SessionLine session={session} />
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <PaymentCell order={order} />
+                    <span className="text-xs text-slate-400">
+                      {formatDateTime(registration.registered_at)}
+                    </span>
+                  </div>
+                </Card>
+              )
+            })}
+          </div>
+        </>
+      )}
+    </main>
   )
 }
 
-function MetricCard({
-  label,
-  value,
-  color = 'text-slate-800 bg-white border-slate-200/80',
-}: {
-  label: string
-  value: number
-  color?: string
-}) {
-  return (
-    <div
-      className={`rounded-2xl border p-5 shadow-sm backdrop-blur-sm transition ${color}`}
-    >
-      <p className="text-[10px] font-black uppercase tracking-wider opacity-60">
-        {label}
+function SessionLine({ session }: { session: AdminRegistration['sessions'] }) {
+  if (!session) {
+    return (
+      <p className="mt-0.5 text-xs italic text-slate-400">
+        No single session assigned
       </p>
-      <p className="mt-1 text-2xl font-black">{value}</p>
+    )
+  }
+  return (
+    <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500">
+      <span className="inline-flex items-center gap-1">
+        <Calendar className="h-3 w-3 text-brand-600" />
+        {formatDate(session.session_date)}
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <Clock className="h-3 w-3 text-slate-400" />
+        {formatTime(session.start_time)}
+      </span>
     </div>
   )
 }
 
-function RegistrationStatusBadge({
-  status,
-}: {
-  status: AdminRegistration['status']
-}) {
-  const styles: Record<AdminRegistration['status'], string> = {
-    confirmed: 'bg-emerald-50 text-emerald-700 border-emerald-200/70',
-    pending: 'bg-amber-50 text-amber-700 border-amber-200/70',
-    cancellation_requested: 'bg-rose-50 text-rose-700 border-rose-200/70',
-    cancelled: 'bg-slate-100 text-slate-600 border-slate-200',
+function PaymentCell({ order }: { order: AdminRegistration['orders'] }) {
+  if (!order) {
+    return <span className="text-xs italic text-slate-400">No invoice</span>
   }
-
-  const labels: Record<AdminRegistration['status'], string> = {
-    confirmed: 'Confirmed',
-    pending: 'Pending',
-    cancellation_requested: 'Cancel Requested',
-    cancelled: 'Cancelled',
-  }
-
+  const meta = orderStatusMeta(order.status)
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[10px] font-black uppercase tracking-widest ${styles[status]}`}
-    >
-      <span className="h-1 w-1 rounded-full bg-current" />
-      {labels[status]}
-    </span>
+    <div className="flex items-center gap-2">
+      <span className="font-semibold text-ink">
+        {(order.amount_cents / 100).toLocaleString('en-US', {
+          style: 'currency',
+          currency: order.currency.toUpperCase(),
+        })}
+      </span>
+      <Badge variant={meta.variant}>{meta.label}</Badge>
+    </div>
   )
 }
 
-function PaymentBadge({
-  status,
-}: {
-  status: NonNullable<AdminRegistration['orders']>['status']
-}) {
-  const styles: Record<
-    NonNullable<AdminRegistration['orders']>['status'],
-    string
-  > = {
-    paid: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    pending: 'bg-amber-50 text-amber-700 border-amber-200',
-    failed: 'bg-rose-50 text-rose-700 border-rose-200',
-    cancelled: 'bg-slate-100 text-slate-600 border-slate-200',
-    refunded: 'bg-purple-50 text-purple-700 border-purple-200',
-  }
-
-  return (
-    <span
-      className={`inline-flex items-center rounded-lg border px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${styles[status]}`}
-    >
-      {status}
-    </span>
-  )
-}
-
-function formatDate(date: string) {
+function formatDate(date: string | null | undefined) {
+  if (!date) return '—'
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',
@@ -539,7 +486,8 @@ function formatDate(date: string) {
   }).format(new Date(`${date}T00:00:00`))
 }
 
-function formatDateTime(date: string) {
+function formatDateTime(date: string | null | undefined) {
+  if (!date) return '—'
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',

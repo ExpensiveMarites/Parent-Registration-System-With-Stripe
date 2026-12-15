@@ -86,6 +86,9 @@
    # Stripe
    STRIPE_SECRET_KEY=your-stripe-secret-key
    STRIPE_WEBHOOK_SECRET=your-stripe-webhook-signing-secret
+
+   # Public URL of the app, used for Stripe success/cancel redirects
+   APP_URL=http://localhost:3000
    ```
 
    > ⚠️ Never commit `.env.local` — it's already covered by `.gitignore`.
@@ -93,6 +96,14 @@
 4. **Set up the database**
 
    Provision the required tables (schools, classes, sessions, children, registrations, cancellations) and an `is_admin()` policy/function in your Supabase project's SQL editor, then enable Row Level Security on each table.
+
+   Then run the migrations in `supabase/migrations/` (SQL editor or `supabase db push`). They add the one-active-registration-per-child index the checkout relies on.
+
+5. **Configure the Stripe webhook**
+
+   Point a webhook at `/api/stripe/webhook` and enable these events:
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`.
+   Locally: `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
 
 ---
 
@@ -124,6 +135,7 @@ npm run preview
 npm run lint      # run ESLint
 npm run format    # auto-format with Prettier + fix lint issues
 npm run check     # verify formatting without writing changes
+npm test          # run unit tests (payment logic)
 ```
 
 **Regenerate the file-based route tree** (after adding/removing route files):

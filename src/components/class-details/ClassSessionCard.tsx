@@ -1,3 +1,6 @@
+import { Clock, History } from 'lucide-react'
+import { Badge } from '@/components/ui/Badge'
+import { cn } from '@/lib/cn'
 import { formatDate, formatTime } from './classDetails.utils'
 
 type SessionStatus = 'scheduled' | 'cancelled' | 'rescheduled'
@@ -17,91 +20,98 @@ interface ClassSessionCardProps {
   session: Session
 }
 
+const STATUS = {
+  scheduled: {
+    label: 'Scheduled',
+    variant: 'success',
+    border: 'border-l-emerald-500',
+    tile: 'bg-brand-50 text-brand-700',
+  },
+  cancelled: {
+    label: 'Cancelled',
+    variant: 'danger',
+    border: 'border-l-red-400',
+    tile: 'bg-slate-100 text-slate-400',
+  },
+  rescheduled: {
+    label: 'Rescheduled',
+    variant: 'warning',
+    border: 'border-l-amber-400',
+    tile: 'bg-amber-50 text-amber-700',
+  },
+} as const
+
 export function ClassSessionCard({ session }: ClassSessionCardProps) {
   const isCancelled = session.status === 'cancelled'
   const isRescheduled = session.status === 'rescheduled'
-  const statusConfig = {
-    scheduled: [
-      'Scheduled',
-      'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
-    ],
-    cancelled: ['Cancelled', 'bg-slate-100 text-slate-600 ring-slate-500/20'],
-    rescheduled: [
-      'Rescheduled',
-      'bg-amber-50 text-amber-700 ring-amber-600/20',
-    ],
-  }[session.status]
+  const meta = STATUS[session.status]
+  const date = new Date(`${session.session_date}T00:00:00`)
 
   return (
     <div
-      className={[
-        'rounded-2xl border p-5 transition-shadow',
-        isCancelled
-          ? 'border-slate-200 bg-slate-50'
-          : isRescheduled
-            ? 'border-amber-200 bg-amber-50'
-            : 'border-slate-200 bg-white hover:shadow-sm',
-      ].join(' ')}
+      className={cn(
+        'rounded-xl border border-l-4 border-slate-200/70 bg-white p-4 transition-shadow hover:shadow-soft',
+        meta.border,
+        isCancelled && 'bg-slate-50/70',
+      )}
     >
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex gap-4">
-          <div
-            className={[
-              'flex h-12 w-12 shrink-0 items-center justify-center rounded-xl',
-              isCancelled
-                ? 'bg-slate-200 text-slate-500'
-                : isRescheduled
-                  ? 'bg-amber-100 text-amber-700'
-                  : 'bg-emerald-50 text-emerald-700',
-            ].join(' ')}
-          >
-            <span className="text-lg">
-              {isCancelled ? '×' : isRescheduled ? '↻' : '✓'}
-            </span>
-          </div>
-          <div>
+      <div className="flex items-start gap-3.5">
+        <div
+          className={cn(
+            'flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-lg leading-none',
+            meta.tile,
+          )}
+          aria-hidden
+        >
+          <span className="text-[10px] font-semibold uppercase">
+            {date.toLocaleDateString([], { month: 'short' })}
+          </span>
+          <span className="mt-0.5 text-lg font-bold">{date.getDate()}</span>
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <p
-              className={[
-                'text-lg font-semibold',
-                isCancelled ? 'text-slate-500 line-through' : 'text-slate-900',
-              ].join(' ')}
+              className={cn(
+                'text-sm font-semibold',
+                isCancelled ? 'text-slate-400 line-through' : 'text-ink',
+              )}
             >
               {formatDate(session.session_date)}
             </p>
-            <p
-              className={[
-                'mt-1 text-sm',
-                isCancelled ? 'text-slate-400' : 'text-slate-600',
-              ].join(' ')}
-            >
-              {formatTime(session.start_time)} to {formatTime(session.end_time)}
-            </p>
+            <Badge variant={meta.variant} dot className="shrink-0">
+              {meta.label}
+            </Badge>
           </div>
+          <p
+            className={cn(
+              'mt-1 flex items-center gap-1.5 text-sm',
+              isCancelled ? 'text-slate-400' : 'text-slate-500',
+            )}
+          >
+            <Clock className="h-3.5 w-3.5" aria-hidden />
+            {formatTime(session.start_time)} – {formatTime(session.end_time)}
+          </p>
         </div>
-        <span
-          className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset ${statusConfig[1]}`}
-        >
-          {statusConfig[0]}
-        </span>
       </div>
+
       {isCancelled && (
-        <div className="mt-5 rounded-xl border border-slate-200 bg-red-50 p-4">
-          <p className="text-sm font-semibold text-red-700">
+        <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">
+          <span className="font-semibold">
             This session has been cancelled.
-          </p>
-          <p className="mt-1 text-sm text-slate-500">
-            There will be no class on this date.
-          </p>
-        </div>
+          </span>{' '}
+          There will be no class on this date.
+        </p>
       )}
+
       {isRescheduled && (
-        <div className="mt-5 rounded-xl border border-amber-200 bg-white p-4">
-          <p className="text-sm font-semibold text-amber-900">
-            Session rescheduled
+        <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <p className="flex items-center gap-1.5 font-semibold">
+            <History className="h-3.5 w-3.5" aria-hidden /> Session rescheduled
           </p>
           {session.original_session_date && (
-            <p className="mt-2 text-sm text-slate-600">
-              Original schedule:{' '}
+            <p className="mt-1 text-amber-800">
+              Originally{' '}
               <span className="font-medium">
                 {formatDate(session.original_session_date)}
               </span>
@@ -120,19 +130,17 @@ export function ClassSessionCard({ session }: ClassSessionCardProps) {
               )}
             </p>
           )}
-          <p className="mt-2 text-sm text-slate-600">
-            New schedule:{' '}
-            <span className="font-medium text-slate-900">
+          <p className="mt-1 text-amber-800">
+            Now{' '}
+            <span className="font-medium">
               {formatDate(session.session_date)}
             </span>{' '}
             from{' '}
-            <span className="font-medium text-slate-900">
+            <span className="font-medium">
               {formatTime(session.start_time)}
             </span>{' '}
             to{' '}
-            <span className="font-medium text-slate-900">
-              {formatTime(session.end_time)}
-            </span>
+            <span className="font-medium">{formatTime(session.end_time)}</span>
           </p>
         </div>
       )}

@@ -1,18 +1,35 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
+import { ArrowRight, Lock, Mail, User } from 'lucide-react'
 import { signUp } from '@/lib/auth'
-import {
-  User,
-  Mail,
-  Lock,
-  ArrowRight,
-  Loader2,
-  ShieldCheck,
-} from 'lucide-react'
+import { AuthLayout } from '@/components/layout/AuthLayout'
+import { Field } from '@/components/ui/Input'
+import { Button } from '@/components/ui/Button'
+import { Alert } from '@/components/ui/Alert'
+import { cn } from '@/lib/cn'
 
 export const Route = createFileRoute('/signup')({
+  head: () => ({ meta: [{ title: 'Create account · AfterSchool' }] }),
   component: SignupPage,
 })
+
+function passwordStrength(pw: string) {
+  let score = 0
+  if (pw.length >= 8) score++
+  if (pw.length >= 12) score++
+  if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score++
+  if (/\d/.test(pw) || /[^A-Za-z0-9]/.test(pw)) score++
+  return score // 0-4
+}
+
+const strengthLabel = ['Too short', 'Weak', 'Okay', 'Good', 'Strong']
+const strengthColor = [
+  'bg-slate-200',
+  'bg-red-400',
+  'bg-amber-400',
+  'bg-brand-400',
+  'bg-brand-600',
+]
 
 function SignupPage() {
   const navigate = useNavigate()
@@ -26,21 +43,25 @@ function SignupPage() {
   const [loading, setLoading] = useState(false)
   const [success, setSuccess] = useState('')
 
+  const strength = password ? passwordStrength(password) : 0
+  const mismatch =
+    confirmPassword.length > 0 && password !== confirmPassword
+      ? 'Passwords do not match.'
+      : undefined
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
     setSuccess('')
 
     if (!fullName.trim() || !email.trim()) {
-      setError('Please fill in all identity fields.')
+      setError('Please enter your name and email.')
       return
     }
-
     if (password.length < 8) {
       setError('Password must be at least 8 characters.')
       return
     }
-
     if (password !== confirmPassword) {
       setError('Passwords do not match.')
       return
@@ -49,10 +70,9 @@ function SignupPage() {
     try {
       setLoading(true)
       const data = await signUp(email.trim(), password, fullName.trim())
-
       if (!data.user) throw new Error('Account creation failed.')
 
-      setSuccess('Account created! Redirecting...')
+      setSuccess('Account created! Taking you to your dashboard…')
       setTimeout(() => navigate({ to: '/dashboard' }), 1500)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.')
@@ -62,168 +82,97 @@ function SignupPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-emerald-100 via-slate-50 to-white flex items-center justify-center p-6 relative overflow-hidden">
-      {/* 100% Emerald Background Decorative Blobs */}
-      <div className="absolute top-0 left-0 w-full h-full overflow-hidden -z-10">
-        <div className="absolute top-[-5%] right-[-5%] w-[45%] h-[45%] rounded-full bg-emerald-200/40 blur-[120px]" />
-        <div className="absolute bottom-[5%] left-[-5%] w-[35%] h-[35%] rounded-full bg-teal-200/30 blur-[100px]" />
-      </div>
-
-      <main className="w-full max-w-[480px] animate-in fade-in zoom-in duration-500">
-        {/* Glassmorphism Card */}
-        <div className="bg-white/80 backdrop-blur-2xl border border-white shadow-[0_32px_64px_-12px_rgba(16,185,129,0.1)] rounded-[2.5rem] p-8 md:p-10">
-          {/* Brand Icon & Header */}
-          <header className="text-center mb-8">
-            <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-500 shadow-lg shadow-emerald-200 mb-6 group transition-transform hover:scale-105">
-              <ShieldCheck className="w-7 h-7 text-white" />
-            </div>
-            <h1 className="text-3xl font-black tracking-tight text-slate-900 mb-2">
-              Join the Portal
-            </h1>
-            <p className="text-slate-500 font-medium text-sm">
-              Create a parent account to manage registrations
-            </p>
-          </header>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Full Name Field */}
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 ml-1">
-                Legal Full Name
-              </label>
-              <div className="relative group">
-                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                  <User className="h-4 w-4 text-slate-400 group-focus-within:text-emerald-500 transition-colors" />
-                </div>
-                <input
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Jane Parent"
-                  className="block w-full pl-10 pr-4 py-3.5 bg-white/50 border border-slate-200 rounded-2xl text-slate-900 text-sm transition-all focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 focus:outline-none"
-                  required
-                />
-              </div>
-            </div>
-
-            {/* Email Field */}
-            <div className="space-y-1.5">
-              <label className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 ml-1">
-                Email Address
-              </label>
-              <div className="relative group">
-                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                  <Mail className="h-4 w-4 text-slate-400 group-focus-within:text-emerald-500 transition-colors" />
-                </div>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="jane@example.com"
-                  className="block w-full pl-10 pr-4 py-3.5 bg-white/50 border border-slate-200 rounded-2xl text-slate-900 text-sm transition-all focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 focus:outline-none"
-                  required
-                />
-              </div>
-            </div>
-
-            {/* Password Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 ml-1">
-                  Password
-                </label>
-                <div className="relative group">
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                    <Lock className="h-4 w-4 text-slate-400 group-focus-within:text-emerald-500 transition-colors" />
-                  </div>
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="8+ chars"
-                    className="block w-full pl-10 pr-4 py-3.5 bg-white/50 border border-slate-200 rounded-2xl text-slate-900 text-sm transition-all focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 focus:outline-none"
-                    required
+    <AuthLayout
+      title="Create your account"
+      subtitle="It takes less than a minute. Then add your children and pick a class."
+      footer={
+        <>
+          Already have an account?{' '}
+          <Link
+            to="/login"
+            className="font-semibold text-brand-700 underline-offset-4 hover:underline"
+          >
+            Sign in
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+        <Field
+          label="Full name"
+          autoComplete="name"
+          icon={<User />}
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+          placeholder="Jane Doe"
+          required
+        />
+        <Field
+          label="Email"
+          type="email"
+          autoComplete="email"
+          icon={<Mail />}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="you@example.com"
+          required
+        />
+        <div className="space-y-2">
+          <Field
+            label="Password"
+            type="password"
+            autoComplete="new-password"
+            icon={<Lock />}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="At least 8 characters"
+            required
+          />
+          {password && (
+            <div className="flex items-center gap-3" aria-live="polite">
+              <div className="flex flex-1 gap-1">
+                {[1, 2, 3, 4].map((i) => (
+                  <span
+                    key={i}
+                    className={cn(
+                      'h-1.5 flex-1 rounded-full transition-colors',
+                      i <= strength ? strengthColor[strength] : 'bg-slate-200',
+                    )}
                   />
-                </div>
+                ))}
               </div>
-              <div className="space-y-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 ml-1">
-                  Confirm
-                </label>
-                <div className="relative group">
-                  <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-                    <ShieldCheck className="h-4 w-4 text-slate-400 group-focus-within:text-emerald-500 transition-colors" />
-                  </div>
-                  <input
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Repeat"
-                    className="block w-full pl-10 pr-4 py-3.5 bg-white/50 border border-slate-200 rounded-2xl text-slate-900 text-sm transition-all focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 focus:outline-none"
-                    required
-                  />
-                </div>
-              </div>
+              <span className="w-16 text-right text-xs font-medium text-slate-500">
+                {strengthLabel[strength]}
+              </span>
             </div>
-
-            {/* Status Messages */}
-            {error && (
-              <div className="bg-red-50 border border-red-100 rounded-2xl p-3 animate-in slide-in-from-top-2">
-                <p className="text-[11px] font-bold text-red-600 flex items-center gap-2 uppercase tracking-wider">
-                  <span className="w-1 h-1 rounded-full bg-red-600" />
-                  {error}
-                </p>
-              </div>
-            )}
-
-            {success && (
-              <div className="bg-emerald-50 border border-emerald-100 rounded-2xl p-3 animate-in slide-in-from-top-2">
-                <p className="text-[11px] font-bold text-emerald-600 flex items-center gap-2 uppercase tracking-wider">
-                  <span className="w-1 h-1 rounded-full bg-emerald-600" />
-                  {success}
-                </p>
-              </div>
-            )}
-
-            {/* Submit Button */}
-            <button
-              type="submit"
-              disabled={loading}
-              className="relative w-full group mt-4 h-[54px] rounded-2xl overflow-hidden shadow-xl shadow-emerald-200/50"
-            >
-              <div className="absolute inset-0 bg-gradient-to-r from-emerald-600 to-teal-600 transition-all group-hover:scale-105 active:scale-95" />
-              <div className="relative flex items-center justify-center gap-2 h-full text-sm font-bold text-white uppercase tracking-widest">
-                {loading ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : (
-                  <>
-                    Create Account
-                    <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
-                  </>
-                )}
-              </div>
-            </button>
-          </form>
-
-          {/* Footer Navigation */}
-          <footer className="mt-8 text-center pt-6 border-t border-slate-100">
-            <p className="text-sm font-medium text-slate-500">
-              Already a member?{' '}
-              <Link
-                to="/login"
-                className="text-emerald-600 font-bold hover:underline underline-offset-4"
-              >
-                Sign in here
-              </Link>
-            </p>
-          </footer>
+          )}
         </div>
+        <Field
+          label="Confirm password"
+          type="password"
+          autoComplete="new-password"
+          icon={<Lock />}
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          placeholder="Repeat your password"
+          error={mismatch}
+          required
+        />
 
-        {/* Small Privacy Note */}
-        <p className="text-center mt-6 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">
-          Secure Registration Portal • Encrypted Data
-        </p>
-      </main>
-    </div>
+        {error && <Alert>{error}</Alert>}
+        {success && <Alert variant="success">{success}</Alert>}
+
+        <Button
+          type="submit"
+          size="lg"
+          className="w-full"
+          loading={loading}
+          disabled={Boolean(success)}
+        >
+          {loading ? 'Creating account…' : 'Create account'}
+          {!loading && <ArrowRight className="h-4 w-4" />}
+        </Button>
+      </form>
+    </AuthLayout>
   )
 }

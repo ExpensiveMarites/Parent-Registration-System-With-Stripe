@@ -1,32 +1,67 @@
-import { createFileRoute, Navigate, Link } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
+import { createFileRoute, Link, Navigate } from '@tanstack/react-router'
+import { useEffect, useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
+import {
+  ArrowRight,
+  BookOpen,
+  CalendarClock,
+  CalendarDays,
+  CheckCircle2,
+  Clock,
+  GraduationCap,
+  Loader2,
+  Palette,
+  Plus,
+  Search,
+  Sparkles,
+  Trophy,
+  UserPlus,
+  Users,
+} from 'lucide-react'
 import { useAuth } from '@/lib/AuthProvider'
-import { getMyProfile, getMyChildren } from '@/lib/profile'
+import { getMyChildren, getMyProfile } from '@/lib/profile'
 import { ParentPortalLayout } from '@/components/layout/ParentPortalLayout'
 import { Card } from '@/components/ui/Card'
-import { Button } from '@/components/ui/Button'
-import {
-  Users,
-  Search,
-  UserCircle,
-  ArrowRight,
-  PlusCircle,
-  GraduationCap,
-  Settings,
-  Mail,
-  Loader2,
-} from 'lucide-react'
+import { Badge } from '@/components/ui/Badge'
+import { ButtonLink } from '@/components/ui/Button'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { Skeleton } from '@/components/ui/Skeleton'
+import { GoldCurves } from '@/components/ui/GoldCurves'
+import { MiniCalendar } from '@/components/ui/MiniCalendar'
+import { formatDate, formatTime, statusMeta } from '@/lib/format'
 
 export const Route = createFileRoute('/dashboard')({
+  head: () => ({ meta: [{ title: 'Dashboard · AfterSchool' }] }),
   component: DashboardPage,
 })
+
+type Profile = { full_name?: string | null; email?: string | null }
+
+type ChildWithRegistrations = Awaited<ReturnType<typeof getMyChildren>>[number]
+
+type UpcomingItem = {
+  id: string
+  childName: string
+  className: string
+  schoolName?: string
+  date?: string
+  startTime?: string
+  endTime?: string
+  status: string
+}
+
+function greeting() {
+  const h = new Date().getHours()
+  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
+}
 
 function DashboardPage() {
   const { user, loading: authLoading, isAuthenticated } = useAuth()
 
-  const [profile, setProfile] = useState<any>(null)
-  const [children, setChildren] = useState<any[]>([])
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [children, setChildren] = useState<ChildWithRegistrations[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -34,29 +69,82 @@ function DashboardPage() {
       return
     }
 
+    let active = true
     async function loadParentData() {
       try {
         setLoading(true)
+        setLoadError(false)
         const [profileResult, childrenResult] = await Promise.all([
           getMyProfile(),
           getMyChildren(),
         ])
+        if (!active) return
         setProfile(profileResult)
-        setChildren(childrenResult ?? [])
+        setChildren(childrenResult)
       } catch (err) {
         console.error('Failed to load dashboard data:', err)
+        if (active) setLoadError(true)
       } finally {
-        setLoading(false)
+        if (active) setLoading(false)
       }
     }
 
     loadParentData()
+    return () => {
+      active = false
+    }
   }, [isAuthenticated])
+
+  const { upcoming, activeCount, pendingCount, cancelledCount, sessionDates } =
+    useMemo(() => {
+      const today = new Date().toISOString().slice(0, 10)
+      const items: UpcomingItem[] = []
+      const dates: string[] = []
+      let active = 0
+      let pending = 0
+      let cancelled = 0
+
+      for (const child of children) {
+        for (const reg of child.registrations) {
+          if (reg.status === 'cancelled') {
+            cancelled++
+            continue
+          }
+          if (reg.status === 'pending') pending++
+          else active++
+
+          const session = 'session' in reg ? reg.session : null
+          const cls = 'class' in reg ? reg.class : null
+          if (session?.session_date) dates.push(session.session_date)
+          if (session?.session_date && session.session_date < today) continue
+
+          items.push({
+            id: reg.id,
+            childName: child.first_name,
+            className: cls?.name ?? 'Class',
+            schoolName: (cls?.schools as { name?: string } | null)?.name,
+            date: session?.session_date,
+            startTime: session?.start_time,
+            endTime: session?.end_time,
+            status: reg.status,
+          })
+        }
+      }
+
+      items.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
+      return {
+        upcoming: items.slice(0, 5),
+        activeCount: active,
+        pendingCount: pending,
+        cancelledCount: cancelled,
+        sessionDates: dates,
+      }
+    }, [children])
 
   if (authLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
+      <div className="bg-mesh flex min-h-screen items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-brand-600" />
       </div>
     )
   }
@@ -64,274 +152,606 @@ function DashboardPage() {
   if (!isAuthenticated) return <Navigate to="/login" />
 
   const displayName =
-    profile?.full_name || user?.email?.split('@')[0] || 'Parent'
+    profile?.full_name?.split(' ')[0] ||
+    user?.email?.split('@')[0].split(/[._-]/)[0] ||
+    'there'
+  const firstName = displayName.charAt(0).toUpperCase() + displayName.slice(1)
+
+  const next = upcoming.find((u) => u.date)
+  const totalRegs = activeCount + pendingCount + cancelledCount
 
   return (
     <ParentPortalLayout>
-      <div className="min-h-screen bg-[radial-gradient(ellipse_at_top_left,_var(--tw-gradient-stops))] from-emerald-50/50 via-slate-50 to-white">
-        <main className="mx-auto max-w-7xl px-6 py-10 lg:px-8">
-          {/* --- HERO HEADER (Updated with Logout Button) --- */}
-          <header className="mb-10 flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between animate-in fade-in slide-in-from-left duration-500">
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+        {/* Page title */}
+        <div className="flex animate-in flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-ink">Parent Dashboard</h1>
+            <p className="text-sm text-slate-500">
+              {new Date().toLocaleDateString([], {
+                weekday: 'long',
+                month: 'long',
+                day: 'numeric',
+              })}
+            </p>
+          </div>
+        </div>
+
+        {/* Welcome banner */}
+        <section className="relative animate-in overflow-hidden rounded-card px-6 py-9 text-white shadow-lift sm:px-10">
+          <GoldCurves fadeLeft />
+          <div className="relative flex flex-col gap-6">
             <div>
-              <div className="flex items-center gap-2 mb-2">
-                <span className="h-px w-8 bg-emerald-500"></span>
-                <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-emerald-700">
-                  Parent Command Center
-                </p>
-              </div>
-              <h1 className="text-4xl font-black tracking-tight text-slate-900 sm:text-5xl">
-                Welcome,{' '}
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 to-emerald-400">
-                  {displayName}
-                </span>
-              </h1>
-              <p className="mt-4 max-w-2xl text-base font-medium text-slate-500 leading-relaxed">
-                Manage your family's educational journey. Browse classes, track
-                enrollments, and update student profiles in one place.
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-300">
+                {greeting()},
+              </p>
+              <h2 className="mt-2 font-display text-3xl font-semibold sm:text-4xl">
+                Welcome back, {firstName}
+              </h2>
+              <p className="mt-2 max-w-lg text-sm text-white/75">
+                {pendingCount > 0
+                  ? `You have ${pendingCount} registration${pendingCount > 1 ? 's' : ''} waiting for payment.`
+                  : upcoming.length > 0
+                    ? "Here's what's coming up for your family."
+                    : 'Find a class your kids will love this term.'}
               </p>
             </div>
-          </header>
-
-          {/* --- STATS OVERVIEW --- */}
-          <section className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 mb-10">
-            <StatCard
-              label="Children Registered"
-              value={loading ? '...' : children.length}
-              icon={<Users className="w-5 h-5" />}
-              link="/children"
-              linkText="Manage family"
-              color="bg-emerald-500"
-            />
-            <StatCard
-              label="Class Discovery"
-              value="Browse"
-              icon={<Search className="w-5 h-5" />}
-              link="/classes"
-              linkText="Explore catalog"
-              color="bg-emerald-500"
-            />
-            <StatCard
-              label="Active Account"
-              value={user?.email?.split('@')[0]}
-              icon={<UserCircle className="w-5 h-5" />}
-              linkText={user?.email}
-              color="bg-slate-800"
-              isStatic
-            />
-          </section>
-
-          <div className="grid gap-8 lg:grid-cols-3">
-            {/* --- LEFT COLUMN: QUICK ACTIONS & CHILDREN --- */}
-            <div className="lg:col-span-2 space-y-8">
-              {/* QUICK ACTIONS */}
-              <section>
-                <div className="flex items-center gap-3 mb-6">
-                  <h2 className="text-xl font-bold text-slate-900">
-                    Quick Actions
-                  </h2>
-                  <div className="h-px flex-1 bg-slate-100"></div>
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <ActionCard
-                    title="Register a Child"
-                    desc="Enroll your children in upcoming after-school programs."
-                    icon={<PlusCircle className="w-6 h-6 text-emerald-600" />}
-                    link="/classes"
-                    btnText="Find a Class"
-                  />
-                  <ActionCard
-                    title="Add Family Member"
-                    desc="Add a new student profile to your parent account."
-                    icon={<Users className="w-6 h-6 text-emerald-600" />}
-                    link="/children"
-                    btnText="Add Child"
-                  />
-                </div>
-              </section>
-
-              {/* CHILDREN LISTING */}
-              <section>
-                <div className="flex items-center justify-between mb-6">
-                  <h2 className="text-xl font-bold text-slate-900">
-                    Family Members
-                  </h2>
-                  <Link
-                    to="/children"
-                    className="text-xs font-bold uppercase tracking-wider text-emerald-600 hover:text-emerald-500"
-                  >
-                    View All
-                  </Link>
-                </div>
-
-                {loading ? (
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="h-32 rounded-3xl bg-white animate-pulse border border-slate-100" />
-                    <div className="h-32 rounded-3xl bg-white animate-pulse border border-slate-100" />
-                  </div>
-                ) : children.length === 0 ? (
-                  <div className="rounded-[2rem] border-2 border-dashed border-slate-200 p-12 text-center bg-white/50">
-                    <Users className="mx-auto h-10 w-10 text-slate-300 mb-4" />
-                    <h3 className="text-lg font-bold text-slate-900">
-                      No children added
-                    </h3>
-                    <p className="mt-2 text-sm text-slate-500 max-w-xs mx-auto">
-                      Start by adding your children to your profile to begin
-                      registration.
-                    </p>
-                    <Link to="/children" className="mt-6 inline-block">
-                      <Button className="rounded-full px-8 bg-emerald-600 text-white">
-                        Add First Child
-                      </Button>
-                    </Link>
-                  </div>
-                ) : (
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    {children.slice(0, 4).map((child) => (
-                      <div
-                        key={child.id}
-                        className="group relative overflow-hidden bg-white border border-slate-100 rounded-3xl p-6 shadow-sm transition-all hover:shadow-md hover:-translate-y-1"
-                      >
-                        <div className="flex items-center gap-4">
-                          <div className="h-12 w-12 rounded-2xl bg-slate-50 flex items-center justify-center text-slate-400 group-hover:bg-emerald-50 group-hover:text-emerald-600 transition-colors">
-                            <GraduationCap className="w-6 h-6" />
-                          </div>
-                          <div>
-                            <h3 className="font-bold text-slate-900">
-                              {child.first_name} {child.last_name}
-                            </h3>
-                            <p className="text-xs text-slate-500 font-medium">
-                              Student Profile
-                            </p>
-                          </div>
-                        </div>
-                        <Link
-                          to="/children"
-                          className="mt-4 flex items-center text-xs font-bold text-emerald-600 uppercase tracking-widest gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
-                        >
-                          Manage <ArrowRight className="w-3 h-3" />
-                        </Link>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
-            </div>
-
-            {/* --- RIGHT COLUMN: PROFILE & INFO --- */}
-            <div className="space-y-8">
-              <section>
-                <div className="flex items-center gap-3 mb-6">
-                  <h2 className="text-xl font-bold text-slate-900">
-                    Your Profile
-                  </h2>
-                  <div className="h-px flex-1 bg-slate-100"></div>
-                </div>
-                <Card className="rounded-[2rem] p-8 border-none shadow-[0_20px_50px_rgba(0,0,0,0.04)] bg-white/80 backdrop-blur-md">
-                  <div className="space-y-6">
-                    <ProfileItem
-                      label="Full Name"
-                      value={profile?.full_name}
-                      icon={<UserCircle className="w-4 h-4 text-emerald-600" />}
-                    />
-                    <ProfileItem
-                      label="Email Address"
-                      value={profile?.email}
-                      icon={<Mail className="w-4 h-4 text-emerald-600" />}
-                    />
-                    <ProfileItem
-                      label="Account Role"
-                      value={profile?.role}
-                      icon={<Settings className="w-4 h-4 text-emerald-600" />}
-                      capitalize
-                    />
-                  </div>
-                  <Button
-                    variant="secondary"
-                    className="w-full mt-8 rounded-2xl bg-emerald-50 text-emerald-700 border-none hover:bg-emerald-100 font-bold"
-                  >
-                    Edit Profile
-                  </Button>
-                </Card>
-              </section>
+            <div className="flex flex-wrap gap-3">
+              <ButtonLink to="/classes" variant="light">
+                <Search className="h-4 w-4" /> Browse classes
+              </ButtonLink>
+              <ButtonLink to="/children" variant="outline-light">
+                <Plus className="h-4 w-4" /> Add a child
+              </ButtonLink>
             </div>
           </div>
-        </main>
-      </div>
+        </section>
+
+        {loadError && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            We couldn't load your family's details. Please refresh the page.
+          </div>
+        )}
+
+        {/* Stats */}
+        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatTile
+            icon={<Users />}
+            label="Children"
+            value={children.length}
+            hint="Profiles on your account"
+            loading={loading}
+            tone="blue"
+            to="/children"
+          />
+          <StatTile
+            icon={<CheckCircle2 />}
+            label="Active registrations"
+            value={activeCount}
+            hint="Paid and confirmed"
+            loading={loading}
+            tone="green"
+          />
+          <StatTile
+            icon={<Clock />}
+            label="Awaiting payment"
+            value={pendingCount}
+            hint={
+              pendingCount > 0
+                ? 'Finish checkout to save the spot'
+                : 'All paid up'
+            }
+            loading={loading}
+            tone="amber"
+          />
+          <StatTile
+            icon={<CalendarDays />}
+            label="Upcoming sessions"
+            value={upcoming.length}
+            hint={
+              next?.date
+                ? `Next: ${formatDate(next.date, { month: 'short', day: 'numeric' })}`
+                : 'Nothing booked yet'
+            }
+            loading={loading}
+            tone="pink"
+          />
+        </section>
+
+        <div className="grid gap-6 lg:grid-cols-3">
+          {/* Left: next class + upcoming + quick links */}
+          <div className="flex flex-col gap-6 lg:col-span-2">
+            {loading ? (
+              <Skeleton className="h-40 rounded-card" />
+            ) : next ? (
+              <NextClassCard item={next} />
+            ) : null}
+
+            <Card className="flex-1 p-5">
+              <SectionTitle
+                title="Upcoming classes"
+                action={
+                  <Link
+                    to="/classes"
+                    className="text-sm font-semibold text-brand-700 hover:text-brand-800"
+                  >
+                    Find more
+                  </Link>
+                }
+              />
+              {loading ? (
+                <div className="space-y-3">
+                  {[0, 1, 2].map((i) => (
+                    <Skeleton key={i} className="h-16" />
+                  ))}
+                </div>
+              ) : upcoming.length === 0 ? (
+                <EmptyState
+                  icon={<CalendarDays />}
+                  title="Nothing scheduled yet"
+                  description="Once you register a child for a class, their sessions will appear here."
+                  action={
+                    <ButtonLink to="/classes">
+                      Browse classes <ArrowRight className="h-4 w-4" />
+                    </ButtonLink>
+                  }
+                />
+              ) : (
+                <ul className="space-y-3">
+                  {upcoming.map((item) => {
+                    const meta = statusMeta(item.status)
+                    return (
+                      <li
+                        key={item.id}
+                        className={
+                          'flex items-center gap-4 rounded-lg border border-l-4 border-slate-100 p-3 transition-colors hover:bg-slate-50 ' +
+                          (meta.variant === 'warning'
+                            ? 'border-l-amber-400'
+                            : meta.variant === 'success'
+                              ? 'border-l-emerald-500'
+                              : 'border-l-brand-500')
+                        }
+                      >
+                        <DateChip date={item.date} />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-semibold text-ink">
+                            {item.className}
+                          </p>
+                          <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
+                            <span className="inline-flex items-center gap-1">
+                              <GraduationCap className="h-3.5 w-3.5" />
+                              {item.childName}
+                            </span>
+                            {item.startTime && (
+                              <span className="inline-flex items-center gap-1">
+                                <CalendarClock className="h-3.5 w-3.5" />
+                                {formatTime(item.startTime)} –{' '}
+                                {formatTime(item.endTime)}
+                              </span>
+                            )}
+                            {item.schoolName && (
+                              <span className="hidden sm:inline">
+                                {item.schoolName}
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                        <Badge variant={meta.variant} dot>
+                          {meta.label}
+                        </Badge>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </Card>
+
+            {/* Quick links */}
+            <section className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <QuickLink
+                to="/classes"
+                icon={<Search />}
+                label="Find a class"
+                tone="blue"
+              />
+              <QuickLink
+                to="/children"
+                icon={<UserPlus />}
+                label="Add a child"
+                tone="pink"
+              />
+              <QuickLink
+                to="/children"
+                icon={<Users />}
+                label="My children"
+                tone="green"
+              />
+              <QuickLink
+                to="/classes"
+                icon={<Sparkles />}
+                label="New this term"
+                tone="amber"
+              />
+            </section>
+          </div>
+
+          {/* Right: calendar + registration chart */}
+          <div className="space-y-6">
+            <Card className="p-5">
+              <h2 className="mb-4 text-base font-bold text-ink">Schedule</h2>
+              <MiniCalendar markedDates={sessionDates} />
+              <p className="mt-4 flex items-center gap-2 text-xs text-slate-500">
+                <span className="h-2.5 w-2.5 rounded-sm bg-brand-600" /> Class
+                day
+              </p>
+            </Card>
+
+            <Card className="p-5">
+              <h2 className="mb-4 text-base font-bold text-ink">
+                Registrations
+              </h2>
+              {loading ? (
+                <Skeleton className="h-36" />
+              ) : (
+                <StatusDonut
+                  segments={[
+                    {
+                      label: 'Confirmed',
+                      value: activeCount,
+                      color: '#155f3e',
+                    },
+                    {
+                      label: 'Awaiting payment',
+                      value: pendingCount,
+                      color: '#d4a843',
+                    },
+                    {
+                      label: 'Cancelled',
+                      value: cancelledCount,
+                      color: '#cbd5e1',
+                    },
+                  ]}
+                  total={totalRegs}
+                />
+              )}
+            </Card>
+          </div>
+        </div>
+
+        {/* Family: full width so it never leaves a gap */}
+        <section>
+          <SectionTitle
+            title="Your family"
+            action={
+              <Link
+                to="/children"
+                className="text-sm font-semibold text-brand-700 hover:text-brand-800"
+              >
+                Manage
+              </Link>
+            }
+          />
+          {loading ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <Skeleton className="h-24 rounded-card" />
+              <Skeleton className="h-24 rounded-card" />
+            </div>
+          ) : (
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {children.map((child, i) => {
+                const count = child.registrations.filter(
+                  (r) => r.status !== 'cancelled',
+                ).length
+                const tone = AVATAR_TONES[i % AVATAR_TONES.length]
+                return (
+                  <li key={child.id}>
+                    <Link to="/children" className="block h-full">
+                      <Card
+                        interactive
+                        className="flex h-full items-center gap-4 p-4"
+                      >
+                        <span
+                          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl font-display text-lg font-bold text-white ${tone}`}
+                        >
+                          {child.first_name[0]}
+                          {child.last_name[0]}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-semibold text-ink">
+                            {child.first_name} {child.last_name}
+                          </p>
+                          <p className="text-sm text-slate-500">
+                            {count === 0
+                              ? 'Not enrolled yet'
+                              : `${count} class${count > 1 ? 'es' : ''}`}
+                            {child.date_of_birth &&
+                              ` · ${formatDate(child.date_of_birth, { month: 'short', year: 'numeric' })}`}
+                          </p>
+                        </div>
+                      </Card>
+                    </Link>
+                  </li>
+                )
+              })}
+              <li>
+                <Link
+                  to="/children"
+                  className="flex h-full min-h-[82px] items-center justify-center gap-2 rounded-card border-2 border-dashed border-slate-300 text-sm font-semibold text-slate-500 transition-colors hover:border-brand-400 hover:bg-brand-50 hover:text-brand-700"
+                >
+                  <Plus className="h-4 w-4" /> Add a child
+                </Link>
+              </li>
+            </ul>
+          )}
+        </section>
+      </main>
     </ParentPortalLayout>
   )
 }
 
-// --- SUB-COMPONENTS (Keep these at the bottom) ---
+const AVATAR_TONES = [
+  'bg-gradient-to-br from-brand-600 to-brand-800',
+  'bg-gradient-to-br from-brand-500 to-brand-700',
+  'bg-gradient-to-br from-accent-400 to-accent-600',
+  'bg-gradient-to-br from-brand-700 to-brand-950',
+  'bg-gradient-to-br from-accent-500 to-accent-700',
+]
 
-function StatCard({
+const TONES = {
+  blue: {
+    icon: 'bg-brand-700 text-white',
+    bar: 'bg-brand-600',
+    soft: 'bg-brand-50',
+  },
+  green: {
+    icon: 'bg-brand-500 text-white',
+    bar: 'bg-brand-500',
+    soft: 'bg-emerald-50',
+  },
+  amber: {
+    icon: 'bg-accent-500 text-white',
+    bar: 'bg-accent-400',
+    soft: 'bg-accent-50',
+  },
+  pink: {
+    icon: 'bg-brand-950 text-accent-300',
+    bar: 'bg-brand-900',
+    soft: 'bg-accent-50',
+  },
+} as const
+
+type Tone = keyof typeof TONES
+
+function SectionTitle({
+  title,
+  action,
+}: {
+  title: string
+  action?: ReactNode
+}) {
+  return (
+    <div className="mb-4 flex items-center justify-between">
+      <h2 className="text-base font-bold text-ink">{title}</h2>
+      {action}
+    </div>
+  )
+}
+
+function DateChip({ date }: { date?: string }) {
+  if (!date) {
+    return (
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xs font-semibold text-slate-500">
+        TBA
+      </span>
+    )
+  }
+  return (
+    <span className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-lg bg-brand-50 text-brand-800">
+      <span className="text-[10px] font-bold uppercase tracking-wider text-brand-600">
+        {formatDate(date, { month: 'short' })}
+      </span>
+      <span className="font-display text-lg font-extrabold leading-none">
+        {formatDate(date, { day: 'numeric' })}
+      </span>
+    </span>
+  )
+}
+
+function daysUntil(date: string) {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const d = new Date(`${date}T00:00:00`)
+  return Math.round((d.getTime() - today.getTime()) / 86_400_000)
+}
+
+function NextClassCard({ item }: { item: UpcomingItem }) {
+  const days = item.date ? daysUntil(item.date) : null
+  const when =
+    days === null
+      ? 'Date to be announced'
+      : days <= 0
+        ? 'Today'
+        : days === 1
+          ? 'Tomorrow'
+          : `In ${days} days`
+  return (
+    <Card className="relative overflow-hidden border-l-4 border-l-accent-400 p-6">
+      <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
+        <div className="flex h-20 w-20 shrink-0 flex-col items-center justify-center rounded-xl bg-brand-700 text-white shadow-lift">
+          <span className="text-xs font-bold uppercase tracking-wider text-accent-300">
+            {item.date ? formatDate(item.date, { month: 'short' }) : '—'}
+          </span>
+          <span className="font-display text-3xl font-extrabold leading-none">
+            {item.date ? formatDate(item.date, { day: 'numeric' }) : '?'}
+          </span>
+        </div>
+        <div className="min-w-0 flex-1">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-50 px-2.5 py-1 text-xs font-semibold text-accent-700">
+            <Clock className="h-3.5 w-3.5" /> Next class · {when}
+          </span>
+          <h3 className="mt-2 truncate font-display text-xl font-semibold text-ink">
+            {item.className}
+          </h3>
+          <p className="mt-1 text-sm text-slate-500">
+            {item.childName}
+            {item.startTime &&
+              ` · ${formatTime(item.startTime)} – ${formatTime(item.endTime)}`}
+            {item.schoolName && ` · ${item.schoolName}`}
+          </p>
+        </div>
+      </div>
+    </Card>
+  )
+}
+
+function StatusDonut({
+  segments,
+  total,
+}: {
+  segments: { label: string; value: number; color: string }[]
+  total: number
+}) {
+  const r = 42
+  const c = 2 * Math.PI * r
+  let offset = 0
+  return (
+    <div className="flex flex-col items-center gap-5 sm:flex-row lg:flex-col">
+      <div className="relative h-32 w-32 shrink-0">
+        <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+          <circle
+            cx="50"
+            cy="50"
+            r={r}
+            fill="none"
+            stroke="#f1f5f9"
+            strokeWidth="12"
+          />
+          {total > 0 &&
+            segments.map((s) => {
+              const len = (s.value / total) * c
+              const el = (
+                <circle
+                  key={s.label}
+                  cx="50"
+                  cy="50"
+                  r={r}
+                  fill="none"
+                  stroke={s.color}
+                  strokeWidth="12"
+                  strokeDasharray={`${len} ${c - len}`}
+                  strokeDashoffset={-offset}
+                />
+              )
+              offset += len
+              return el
+            })}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span className="font-display text-2xl font-extrabold text-ink">
+            {total}
+          </span>
+          <span className="text-[11px] text-slate-500">total</span>
+        </div>
+      </div>
+      <ul className="w-full flex-1 space-y-2.5 text-sm">
+        {segments.map((s) => (
+          <li key={s.label} className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2 whitespace-nowrap text-slate-600">
+              <span
+                className="h-2.5 w-2.5 rounded-full"
+                style={{ background: s.color }}
+              />
+              {s.label}
+            </span>
+            <span className="font-semibold text-ink">{s.value}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function QuickLink({
+  to,
+  icon,
+  label,
+  tone,
+}: {
+  to: string
+  icon: ReactNode
+  label: string
+  tone: Tone
+}) {
+  return (
+    <Link
+      to={to}
+      className={`group flex flex-col items-center gap-3 rounded-card border border-slate-200/70 bg-white p-4 text-center shadow-soft transition-all hover:-translate-y-0.5 hover:shadow-lift`}
+    >
+      <span
+        className={`flex h-11 w-11 items-center justify-center rounded-xl transition-transform group-hover:scale-110 [&>svg]:h-5 [&>svg]:w-5 ${TONES[tone].icon}`}
+      >
+        {icon}
+      </span>
+      <span className="text-sm font-semibold text-ink">{label}</span>
+    </Link>
+  )
+}
+
+function StatTile({
+  icon,
   label,
   value,
-  icon,
-  link,
-  linkText,
-  color,
-  isStatic,
-}: any) {
-  const Content = (
-    <Card className="group relative overflow-hidden p-6 border-none shadow-sm bg-white rounded-[2rem] transition-all hover:shadow-xl hover:shadow-emerald-500/5">
-      <div className="flex items-center justify-between relative z-10">
+  hint,
+  loading,
+  to,
+  tone,
+}: {
+  icon: ReactNode
+  label: string
+  value: number
+  hint: string
+  loading: boolean
+  to?: string
+  tone: Tone
+}) {
+  const t = TONES[tone]
+  const body = (
+    <Card
+      interactive={Boolean(to)}
+      className="relative h-full overflow-hidden p-5"
+    >
+      <span
+        aria-hidden
+        className={`pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full ${t.soft}`}
+      />
+      <div className="relative flex items-start justify-between">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400 mb-1">
-            {label}
-          </p>
-          <h3 className="text-3xl font-black text-slate-900 tracking-tight">
-            {value}
-          </h3>
+          <p className="text-sm text-slate-500">{label}</p>
+          {loading ? (
+            <Skeleton className="mt-2 h-8 w-12" />
+          ) : (
+            <p className="mt-1 font-display text-3xl font-extrabold text-ink">
+              {value}
+            </p>
+          )}
         </div>
-        <div
-          className={`h-12 w-12 rounded-2xl ${color} text-white flex items-center justify-center shadow-lg transition-transform group-hover:scale-110`}
+        <span
+          className={`flex h-11 w-11 items-center justify-center rounded-xl [&>svg]:h-5 [&>svg]:w-5 ${t.icon}`}
         >
           {icon}
-        </div>
-      </div>
-      <div className="mt-4 pt-4 border-t border-slate-50 flex items-center justify-between">
-        <span className="text-xs font-bold text-slate-400 truncate max-w-[150px]">
-          {linkText}
         </span>
-        {!isStatic && (
-          <ArrowRight className="w-4 h-4 text-emerald-600 transition-transform group-hover:translate-x-1" />
-        )}
+      </div>
+      <div className="relative mt-4 flex items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
+        <span className={`h-1.5 w-1.5 rounded-full ${t.bar}`} />
+        {hint}
       </div>
     </Card>
   )
-
-  return link ? <Link to={link}>{Content}</Link> : Content
-}
-
-function ActionCard({ title, desc, icon, link, btnText }: any) {
-  return (
-    <Card className="p-8 rounded-[2rem] border-slate-100 shadow-sm bg-white hover:border-emerald-100 transition-colors">
-      <div className="mb-4">{icon}</div>
-      <h3 className="text-lg font-bold text-slate-900 mb-2">{title}</h3>
-      <p className="text-sm text-slate-500 leading-relaxed mb-6">{desc}</p>
-      <Link to={link}>
-        <Button className="rounded-full px-6 font-bold uppercase tracking-widest text-[10px] bg-emerald-600 text-white">
-          {btnText}
-        </Button>
-      </Link>
-    </Card>
-  )
-}
-
-function ProfileItem({ label, value, icon, capitalize }: any) {
-  return (
-    <div>
-      <div className="flex items-center gap-2 mb-1">
-        <span className="text-slate-400">{icon}</span>
-        <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-          {label}
-        </label>
-      </div>
-      <p
-        className={`text-sm font-bold text-slate-800 ${capitalize ? 'capitalize' : ''}`}
-      >
-        {value || 'Not set'}
-      </p>
-    </div>
+  return to ? (
+    <Link to={to} className="block h-full">
+      {body}
+    </Link>
+  ) : (
+    body
   )
 }
