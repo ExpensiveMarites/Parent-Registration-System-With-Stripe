@@ -5,7 +5,9 @@ import {
   CalendarDays,
   Clock,
   Edit2,
+  History,
   MapPin,
+  RotateCcw,
 } from 'lucide-react'
 import type { Child, Registration } from '@/lib/types'
 import { Badge } from '@/components/ui/Badge'
@@ -13,7 +15,12 @@ import { Button, ButtonLink } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { cn } from '@/lib/cn'
 import { GoldCurves } from '@/components/ui/GoldCurves'
-import { formatDate, formatTime, statusMeta } from '@/lib/format'
+import {
+  formatCurrency,
+  formatDate,
+  formatTime,
+  statusMeta,
+} from '@/lib/format'
 import { schoolLocation } from '@/lib/calendar'
 import { AddToCalendarButton } from '@/components/calendar/AddToCalendarButton'
 
@@ -215,7 +222,78 @@ export function ChildCard({
           </ul>
         )}
       </div>
+
+      <PastClasses child={child} />
     </ChildCardFrame>
+  )
+}
+
+/**
+ * Classes the child was enrolled in and then left (approved cancellation or
+ * refund). Abandoned, never-paid checkouts are also 'cancelled' but are not
+ * shown: they were never real enrolments.
+ */
+function PastClasses({ child }: { child: Child }) {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- rows from older queries may lack registrations
+  const past = (child.registrations ?? []).filter(
+    (r) =>
+      r.status === 'cancelled' &&
+      (r.refund_cents != null ||
+        r.cancellation_requests?.some((c) => c.status === 'approved')),
+  )
+  if (past.length === 0) return null
+
+  return (
+    <div
+      data-class-history
+      className="mt-5 scroll-mt-24 rounded-xl border-t border-slate-100 pt-5 transition-shadow duration-700"
+    >
+      <h4 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700">
+        <History className="h-4 w-4 text-slate-400" />
+        Past classes
+      </h4>
+      <ul className="space-y-2">
+        {past.map((r) => {
+          const currency = r.classes?.currency ?? 'usd'
+          const approved = r.cancellation_requests?.find(
+            (c) => c.status === 'approved',
+          )
+          // Timestamps (not plain dates), so don't use formatDate here.
+          const cancelledAt = approved?.reviewed_at ?? r.refunded_at
+          const cancelledLabel = cancelledAt
+            ? new Date(cancelledAt).toLocaleDateString([], {
+                month: 'short',
+                day: 'numeric',
+              })
+            : ''
+          return (
+            <li
+              key={r.id}
+              className="flex items-start justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2.5"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-slate-700">
+                  {r.classes?.name ?? 'Class'}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Cancelled{cancelledLabel ? ` ${cancelledLabel}` : ''}
+                </p>
+              </div>
+              {r.refund_cents != null ? (
+                <span className="flex shrink-0 items-center gap-1 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700">
+                  <RotateCcw className="h-3 w-3" />
+                  Refunded {formatCurrency(r.refund_cents, currency)}
+                </span>
+              ) : (
+                <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-500">
+                  No refund
+                </span>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
   )
 }
 
