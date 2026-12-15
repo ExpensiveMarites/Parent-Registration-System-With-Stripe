@@ -198,6 +198,8 @@ export async function getMyChildrenWithRegistrations(): Promise<Child[]> {
         session_id,
         order_id,
         status,
+        refund_cents,
+        refunded_at,
 
         cancellation_requests (
           id,

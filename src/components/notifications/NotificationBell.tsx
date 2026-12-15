@@ -34,6 +34,29 @@ const KIND_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   waitlist_spot: Ticket,
 }
 
+/** Notifications whose details live in a child's "Past classes" list. */
+const HISTORY_KINDS = new Set(['refund_issued', 'cancellation_approved'])
+
+/**
+ * Scroll to the first "Past classes" list and briefly highlight it. The page
+ * may still be loading after navigation, so retry for a few seconds.
+ */
+function revealClassHistory(attempt = 0) {
+  const el = document.querySelector<HTMLElement>('[data-class-history]')
+  if (!el) {
+    if (attempt < 20) {
+      window.setTimeout(() => revealClassHistory(attempt + 1), 200)
+    }
+    return
+  }
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  el.classList.add('ring-2', 'ring-accent-400', 'ring-offset-4')
+  window.setTimeout(
+    () => el.classList.remove('ring-2', 'ring-accent-400', 'ring-offset-4'),
+    2000,
+  )
+}
+
 export function NotificationBell() {
   const { user } = useAuth()
   const userId = user?.id ?? null
@@ -140,8 +163,17 @@ export function NotificationBell() {
     if (!item.link) return
     if (/^https?:\/\//i.test(item.link)) {
       window.location.assign(item.link)
-    } else {
-      router.history.push(item.link)
+      return
+    }
+
+    const samePage = item.link === window.location.pathname
+    if (!samePage) router.history.push(item.link)
+
+    // Refunds and cancellations: jump to the child's "Past classes" list.
+    if (HISTORY_KINDS.has(item.kind)) {
+      revealClassHistory()
+    } else if (samePage) {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   }
 

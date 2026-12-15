@@ -48,6 +48,8 @@ export interface Registration {
   session_id: string
   order_id: string
   status: string
+  refund_cents?: number | null
+  refunded_at?: string | null
   classes?: ClassDetails | null
   sessions?: SessionDetails | null
   cancellation_requests?: CancellationRequest[]
