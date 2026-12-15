@@ -28,6 +28,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { GoldCurves } from '@/components/ui/GoldCurves'
 import { MiniCalendar } from '@/components/ui/MiniCalendar'
+import type { CalendarEvent } from '@/components/ui/MiniCalendar'
 import { formatDate, formatTime, statusMeta } from '@/lib/format'
 
 export const Route = createFileRoute('/dashboard')({
@@ -95,51 +96,68 @@ function DashboardPage() {
     }
   }, [isAuthenticated])
 
-  const { upcoming, activeCount, pendingCount, cancelledCount, sessionDates } =
-    useMemo(() => {
-      const today = new Date().toISOString().slice(0, 10)
-      const items: UpcomingItem[] = []
-      const dates: string[] = []
-      let active = 0
-      let pending = 0
-      let cancelled = 0
+  const {
+    upcoming,
+    activeCount,
+    pendingCount,
+    cancelledCount,
+    calendarEvents,
+  } = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10)
+    const items: UpcomingItem[] = []
+    const events: CalendarEvent[] = []
+    let active = 0
+    let pending = 0
+    let cancelled = 0
 
-      for (const child of children) {
-        for (const reg of child.registrations) {
-          if (reg.status === 'cancelled') {
-            cancelled++
-            continue
-          }
-          if (reg.status === 'pending') pending++
-          else active++
+    for (const child of children) {
+      for (const reg of child.registrations) {
+        if (reg.status === 'cancelled') {
+          cancelled++
+          continue
+        }
+        if (reg.status === 'pending') pending++
+        else active++
 
-          const session = 'session' in reg ? reg.session : null
-          const cls = 'class' in reg ? reg.class : null
-          if (session?.session_date) dates.push(session.session_date)
-          if (session?.session_date && session.session_date < today) continue
-
-          items.push({
+        const session = 'session' in reg ? reg.session : null
+        const cls = 'class' in reg ? reg.class : null
+        const sessionCancelled = session?.status === 'cancelled'
+        if (session?.session_date) {
+          events.push({
             id: reg.id,
+            date: session.session_date,
+            title: cls?.name ?? 'Class',
             childName: child.first_name,
-            className: cls?.name ?? 'Class',
-            schoolName: (cls?.schools as { name?: string } | null)?.name,
-            date: session?.session_date,
-            startTime: session?.start_time,
-            endTime: session?.end_time,
-            status: reg.status,
+            timeLabel: `${formatTime(session.start_time)} – ${formatTime(session.end_time)}`,
+            location: (cls?.schools as { name?: string } | null)?.name,
+            cancelled: sessionCancelled,
           })
         }
-      }
+        if (session?.session_date && session.session_date < today) continue
+        if (sessionCancelled) continue
 
-      items.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
-      return {
-        upcoming: items.slice(0, 5),
-        activeCount: active,
-        pendingCount: pending,
-        cancelledCount: cancelled,
-        sessionDates: dates,
+        items.push({
+          id: reg.id,
+          childName: child.first_name,
+          className: cls?.name ?? 'Class',
+          schoolName: (cls?.schools as { name?: string } | null)?.name,
+          date: session?.session_date,
+          startTime: session?.start_time,
+          endTime: session?.end_time,
+          status: reg.status,
+        })
       }
-    }, [children])
+    }
+
+    items.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
+    return {
+      upcoming: items.slice(0, 5),
+      activeCount: active,
+      pendingCount: pending,
+      cancelledCount: cancelled,
+      calendarEvents: events,
+    }
+  }, [children])
 
   if (authLoading) {
     return (
@@ -379,11 +397,19 @@ function DashboardPage() {
           <div className="space-y-6">
             <Card className="p-5">
               <h2 className="mb-4 text-base font-bold text-ink">Schedule</h2>
-              <MiniCalendar markedDates={sessionDates} />
-              <p className="mt-4 flex items-center gap-2 text-xs text-slate-500">
-                <span className="h-2.5 w-2.5 rounded-sm bg-brand-600" /> Class
-                day
-              </p>
+              <MiniCalendar events={calendarEvents} />
+              <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                <span className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-brand-600" />
+                  Class day
+                </span>
+                {calendarEvents.some((e) => e.cancelled) && (
+                  <span className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-red-200" />
+                    Cancelled
+                  </span>
+                )}
+              </div>
             </Card>
 
             <Card className="p-5">
