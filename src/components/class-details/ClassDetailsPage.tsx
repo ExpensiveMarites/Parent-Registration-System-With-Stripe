@@ -1,5 +1,17 @@
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Link, Outlet, useMatch, useParams } from '@tanstack/react-router'
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarDays,
+  CalendarRange,
+  CheckCircle2,
+  Clock,
+  Loader2,
+  MapPin,
+  RotateCw,
+} from 'lucide-react'
 import {
   getClassById,
   getSessionsByClassId,
@@ -8,9 +20,18 @@ import {
   getMyRegistrationsForClass,
 } from '@/lib/classes'
 import { AvailabilityCard } from '@/components/class-details/AvailabilityCard'
-import { Button } from '@/components/ui/Button'
+import { ButtonLink } from '@/components/ui/Button'
+import { Badge } from '@/components/ui/Badge'
+import { Card } from '@/components/ui/Card'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { ClassImage } from '@/components/classes/ClassImage'
 import { ClassSessionCard } from './ClassSessionCard'
+import { SpotOpenCallout, WaitlistPanel } from './WaitlistPanel'
+import { getMyWaitlist } from '@/lib/waitlist'
+import type { WaitlistEntry } from '@/lib/waitlist'
 import { ParentPortalLayout } from '@/components/layout/ParentPortalLayout'
+import { statusMeta } from '@/lib/format'
+import { cn } from '@/lib/cn'
 import {
   formatCurrency,
   formatDate,
@@ -21,57 +42,44 @@ import {
 
 // --- REUSABLE SUB-COMPONENTS ---
 
-const SectionHeader = ({
+const InfoRow = ({
+  icon,
   label,
-  title,
-  description,
-}: {
-  label: string
-  title?: string
-  description?: string
-}) => (
-  <div className="mb-6">
-    <p className="text-xs font-bold uppercase tracking-widest text-indigo-600">
-      {label}
-    </p>
-    {title && (
-      <h2 className="mt-1 text-2xl font-bold text-slate-900">{title}</h2>
-    )}
-    {description && (
-      <p className="mt-2 text-sm text-slate-500">{description}</p>
-    )}
-  </div>
-)
-
-const InfoTile = ({ label, value }: { label: string; value: string }) => (
-  <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-colors hover:bg-slate-50">
-    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-      {label}
-    </p>
-    <p className="mt-1 text-sm font-semibold text-slate-900">{value}</p>
-  </div>
-)
-
-const FeedbackState = ({
   children,
-  variant = 'default',
 }: {
-  children: React.ReactNode
-  variant?: 'default' | 'error' | 'warning'
-}) => {
-  const styles = {
-    default: 'border-slate-200 bg-white text-slate-500',
-    error: 'border-red-200 bg-red-50 text-red-700',
-    warning: 'border-amber-200 bg-amber-50 text-amber-800',
-  }
-  return (
-    <div
-      className={`mx-auto max-w-5xl rounded-xl border p-8 text-center shadow-sm ${styles[variant]}`}
-    >
-      {children}
+  icon: ReactNode
+  label: string
+  children: ReactNode
+}) => (
+  <div className="flex items-start gap-3">
+    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 [&>svg]:h-4 [&>svg]:w-4">
+      {icon}
+    </span>
+    <div className="min-w-0">
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className="text-sm font-semibold text-ink">{children}</p>
     </div>
-  )
-}
+  </div>
+)
+
+const Notice = ({
+  children,
+  variant,
+}: {
+  children: ReactNode
+  variant: 'error' | 'warning'
+}) => (
+  <div
+    className={cn(
+      'rounded-xl border px-4 py-3 text-sm font-medium',
+      variant === 'error'
+        ? 'border-red-200 bg-red-50 text-red-700'
+        : 'border-amber-200 bg-amber-50 text-amber-800',
+    )}
+  >
+    {children}
+  </div>
+)
 
 // --- MAIN PAGE ---
 
@@ -88,6 +96,7 @@ export function ClassDetailsPage() {
     availability: any
     children: any[]
     registrations: any[]
+    waitlist: WaitlistEntry[]
   } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -96,12 +105,17 @@ export function ClassDetailsPage() {
     async function loadAllData() {
       try {
         setLoading(true)
-        const [cls, kids, regs, sess, avail] = await Promise.all([
+        const [cls, kids, regs, sess, avail, waitlist] = await Promise.all([
           getClassById(classId),
           getMyChildren(),
           getMyRegistrationsForClass(classId),
           getSessionsByClassId(classId),
           getClassAvailability(classId),
+          // The waitlist is an extra; never let it break the page.
+          getMyWaitlist(classId).catch((err) => {
+            console.error('Failed to load waitlist:', err)
+            return [] as WaitlistEntry[]
+          }),
         ])
 
         if (!cls) throw new Error('Class not found')
@@ -111,6 +125,7 @@ export function ClassDetailsPage() {
           registrations: regs,
           sessions: sess,
           availability: avail,
+          waitlist,
         })
       } catch (err) {
         setError('Unable to load class information.')
@@ -124,15 +139,31 @@ export function ClassDetailsPage() {
   if (registerMatch) return <Outlet />
   if (loading)
     return (
-      <div className="py-20 bg-slate-50 min-h-screen">
-        <FeedbackState>Loading class information...</FeedbackState>
-      </div>
+      <ParentPortalLayout>
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <Loader2
+            className="h-8 w-8 animate-spin text-brand-600"
+            aria-label="Loading class information"
+          />
+        </div>
+      </ParentPortalLayout>
     )
   if (error || !data)
     return (
-      <div className="py-20 bg-slate-50 min-h-screen">
-        <FeedbackState variant="error">{error}</FeedbackState>
-      </div>
+      <ParentPortalLayout>
+        <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
+          <EmptyState
+            icon={<RotateCw />}
+            title="Something went wrong"
+            description={error}
+            action={
+              <ButtonLink to="/classes" variant="secondary">
+                <ArrowLeft className="h-4 w-4" /> Back to classes
+              </ButtonLink>
+            }
+          />
+        </main>
+      </ParentPortalLayout>
     )
 
   const {
@@ -141,157 +172,233 @@ export function ClassDetailsPage() {
     availability,
     children,
     registrations,
+    waitlist,
   } = data
-  const availableCount = availability?.available_count ?? classData.capacity
+  const availableCount = availability?.available_count ?? 0
   const registeredChildIds = new Set(
     registrations
-      .filter((r) => r.status !== 'cancelled')
+      .filter((r) => r.status !== 'cancelled' && r.status !== 'pending')
       .map((r) => r.child_id),
   )
 
+  const status = statusMeta(classData.status)
+  const imageUrl: string | null | undefined = classData.image_url
+
   return (
     <ParentPortalLayout>
-      <div className="min-h-screen bg-slate-50 px-4 py-12">
-        <main className="mx-auto max-w-5xl space-y-8">
-        {/* HERO SECTION */}
-        <div className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-          <div className="p-8 sm:p-10">
-            <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-indigo-600">
-                    {classData.schools?.name}
-                  </span>
-                  <span className="text-slate-300">•</span>
-                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                    {classData.status}
-                  </span>
-                </div>
-                <h1 className="text-4xl font-black tracking-tight text-slate-900">
-                  {classData.name}
-                </h1>
-                <p className="max-w-2xl text-base leading-relaxed text-slate-500">
-                  {classData.description}
-                </p>
-              </div>
-            </div>
+      <main className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+        <Link
+          to="/classes"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-brand-700"
+        >
+          <ArrowLeft className="h-4 w-4" /> All classes
+        </Link>
 
-            <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <InfoTile
-                label="Schedule"
-                value={`Every ${formatDayOfWeek(classData.day_of_week)}`}
-              />
-              <InfoTile
-                label="Time"
-                value={`${formatTime(classData.start_time)} - ${formatTime(classData.end_time)}`}
-              />
-              <InfoTile
-                label="Dates"
-                value={`${formatDate(classData.start_date)} - ${formatDate(classData.end_date)}`}
-              />
-              <InfoTile
-                label="Fee"
-                value={formatCurrency(
-                  classData.price_cents,
-                  classData.currency,
-                )}
-              />
-              <AvailabilityCard
-                capacity={availability?.capacity ?? classData.capacity}
-                registeredCount={availability?.registered_count ?? 0}
-                availableCount={availableCount}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* SESSIONS SECTION */}
-        <section className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
-          <SectionHeader
-            label="Curriculum"
-            title="Upcoming Sessions"
-            description="Review scheduled dates and any recent adjustments."
+        {/* HERO */}
+        <section className="relative animate-in overflow-hidden rounded-card shadow-soft">
+          <ClassImage
+            name={classData.name}
+            imageUrl={imageUrl}
+            iconSize="lg"
+            className="h-56 w-full sm:h-64"
           />
-
-          {sessions.length === 0 ? (
-            <div className="rounded-xl bg-slate-50 py-12 text-center text-slate-400">
-              No sessions scheduled yet.
-            </div>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              {sessions.map((s) => (
-                <ClassSessionCard key={s.id} session={s} />
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* REGISTRATION SECTION */}
-        <section className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
-          <SectionHeader
-            label="Enrollment"
-            title="Register a Child"
-            description="Choose a family member to secure a spot in this class."
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-900/75 via-slate-900/20 to-transparent"
           />
-
-          <div className="mt-4">
-            {classData.status !== 'open' ? (
-              <FeedbackState variant="warning">
-                Registration is currently closed.
-              </FeedbackState>
-            ) : availableCount <= 0 ? (
-              <FeedbackState variant="error">
-                This class is full. No spots available.
-              </FeedbackState>
-            ) : children.length === 0 ? (
-              <FeedbackState variant="warning">
-                Add a child to your account first.
-              </FeedbackState>
-            ) : (
-              <>
-                <div className="mt-6 space-y-3">
-                  {children.map((child) => {
-                    const alreadyRegistered = registeredChildIds.has(child.id)
-
-                    return (
-                      <div
-                        key={child.id}
-                        className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-5"
-                      >
-                        <div>
-                          <p className="font-semibold text-slate-900">
-                            {child.first_name} {child.last_name}
-                          </p>
-
-                          {child.date_of_birth && (
-                            <p className="mt-1 text-sm text-slate-500">
-                              Date of birth:{' '}
-                              {formatDateOfBirth(child.date_of_birth)}
-                            </p>
-                          )}
-                        </div>
-
-                        {alreadyRegistered && (
-                          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-                            Already registered
-                          </span>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-
-                <div className="mt-8 flex justify-end border-t border-slate-200 pt-6">
-                  <Link to="/classes/$classId/register" params={{ classId }}>
-                    <Button>Register a Child</Button>
-                  </Link>
-                </div>
-              </>
+          <div className="absolute inset-x-0 bottom-0 p-5 text-white sm:p-7">
+            <Badge variant={status.variant} dot className="shadow-soft">
+              {status.label}
+            </Badge>
+            <h1 className="mt-3 text-2xl font-bold leading-tight sm:text-3xl">
+              {classData.name}
+            </h1>
+            {classData.schools?.name && (
+              <p className="mt-1.5 flex items-center gap-1.5 text-sm text-white/85">
+                <MapPin className="h-4 w-4" /> {classData.schools.name}
+              </p>
             )}
           </div>
         </section>
+
+        {classData.status === 'open' && (
+          <SpotOpenCallout classId={classId} entries={waitlist} />
+        )}
+
+        <div className="grid items-start gap-6 lg:grid-cols-[1fr_360px]">
+          {/* LEFT COLUMN */}
+          <div className="min-w-0 space-y-6">
+            <Card className="p-6">
+              <h2 className="text-base font-bold text-ink">About this class</h2>
+              {classData.description ? (
+                <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-600">
+                  {classData.description}
+                </p>
+              ) : (
+                <p className="mt-2 text-sm text-slate-500">
+                  No description has been added yet.
+                </p>
+              )}
+
+              <div className="mt-6 grid gap-4 border-t border-slate-100 pt-5 sm:grid-cols-3">
+                <InfoRow icon={<CalendarDays />} label="Schedule">
+                  Every {formatDayOfWeek(classData.day_of_week)}
+                </InfoRow>
+                <InfoRow icon={<Clock />} label="Time">
+                  {formatTime(classData.start_time)} –{' '}
+                  {formatTime(classData.end_time)}
+                </InfoRow>
+                <InfoRow icon={<CalendarRange />} label="Dates">
+                  {formatDate(classData.start_date)} –{' '}
+                  {formatDate(classData.end_date)}
+                </InfoRow>
+              </div>
+            </Card>
+
+            <Card className="p-6">
+              <div className="mb-5">
+                <h2 className="text-base font-bold text-ink">
+                  Upcoming sessions
+                </h2>
+                <p className="mt-0.5 text-sm text-slate-500">
+                  Review scheduled dates and any recent adjustments.
+                </p>
+              </div>
+
+              {sessions.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center text-sm text-slate-500">
+                  No sessions scheduled yet.
+                </div>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {sessions.map((s) => (
+                    <ClassSessionCard key={s.id} session={s} />
+                  ))}
+                </div>
+              )}
+            </Card>
+          </div>
+
+          {/* SUMMARY */}
+          <aside className="lg:sticky lg:top-24">
+            <Card className="p-6">
+              <p className="text-xs text-slate-500">Full term</p>
+              <p className="font-display text-3xl font-extrabold text-ink">
+                {formatCurrency(classData.price_cents, classData.currency)}
+              </p>
+              <p className="mt-1 text-sm text-slate-500">per child</p>
+
+              <div className="mt-5 space-y-2.5 border-t border-slate-100 pt-5 text-sm text-slate-600">
+                <p className="flex items-center gap-2.5">
+                  <CalendarDays className="h-4 w-4 text-slate-400" />
+                  Every {formatDayOfWeek(classData.day_of_week)}
+                </p>
+                <p className="flex items-center gap-2.5">
+                  <Clock className="h-4 w-4 text-slate-400" />
+                  {formatTime(classData.start_time)} –{' '}
+                  {formatTime(classData.end_time)}
+                </p>
+                <p className="flex items-center gap-2.5">
+                  <CalendarRange className="h-4 w-4 text-slate-400" />
+                  {formatDate(classData.start_date)} –{' '}
+                  {formatDate(classData.end_date)}
+                </p>
+              </div>
+
+              <div className="mt-5 border-t border-slate-100 pt-5">
+                <AvailabilityCard
+                  capacity={availability?.capacity ?? classData.capacity}
+                  registeredCount={availability?.registered_count ?? 0}
+                  availableCount={availableCount}
+                />
+              </div>
+
+              <div className="mt-5 border-t border-slate-100 pt-5">
+                {classData.status !== 'open' ? (
+                  <Notice variant="warning">
+                    Registration is currently closed.
+                  </Notice>
+                ) : availableCount <= 0 ? (
+                  <WaitlistPanel
+                    classId={classId}
+                    children={children}
+                    registeredChildIds={registeredChildIds}
+                    entries={waitlist}
+                    onEntriesChange={(entries) =>
+                      setData((current) =>
+                        current ? { ...current, waitlist: entries } : current,
+                      )
+                    }
+                  />
+                ) : children.length === 0 ? (
+                  <div className="space-y-3">
+                    <Notice variant="warning">
+                      Add a child to your account first.
+                    </Notice>
+                    <ButtonLink
+                      to="/children"
+                      variant="secondary"
+                      className="w-full"
+                    >
+                      Manage my children
+                    </ButtonLink>
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-sm font-medium text-slate-700">
+                      Your children
+                    </p>
+                    <ul className="mt-2.5 space-y-2">
+                      {children.map((child) => {
+                        const alreadyRegistered = registeredChildIds.has(
+                          child.id,
+                        )
+
+                        return (
+                          <li
+                            key={child.id}
+                            className="flex items-center gap-3 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"
+                          >
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-brand-900 text-xs font-bold text-white">
+                              {child.first_name?.[0]}
+                              {child.last_name?.[0]}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-semibold text-ink">
+                                {child.first_name} {child.last_name}
+                              </p>
+                              {child.date_of_birth && (
+                                <p className="text-xs text-slate-500">
+                                  Born {formatDateOfBirth(child.date_of_birth)}
+                                </p>
+                              )}
+                            </div>
+                            {alreadyRegistered && (
+                              <Badge variant="success" className="shrink-0">
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Registered
+                              </Badge>
+                            )}
+                          </li>
+                        )
+                      })}
+                    </ul>
+
+                    <ButtonLink
+                      to="/classes/$classId/register"
+                      params={{ classId }}
+                      size="lg"
+                      className="mt-5 w-full"
+                    >
+                      Register <ArrowRight className="h-4 w-4" />
+                    </ButtonLink>
+                  </>
+                )}
+              </div>
+            </Card>
+          </aside>
+        </div>
       </main>
-      </div>
     </ParentPortalLayout>
   )
 }

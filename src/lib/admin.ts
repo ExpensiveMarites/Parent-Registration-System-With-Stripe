@@ -1,4 +1,9 @@
 import { supabase } from '@/lib/supabase'
+import type {
+  CreateDiscountInput,
+  DiscountCode,
+  DiscountListResponse,
+} from '@/lib/discounts'
 
 function normalizeSchool(
   school:
@@ -101,6 +106,8 @@ export type AdminClass = {
   start_time: string
   end_time: string
   status: 'draft' | 'open' | 'closed' | 'cancelled'
+  /** Uploaded class photo (null/absent until one is uploaded). */
+  image_url?: string | null
   schools: {
     id: string
     name: string
@@ -118,19 +125,7 @@ export async function getAdminClasses() {
     .from('classes')
     .select(
       `
-      id,
-      school_id,
-      name,
-      description,
-      capacity,
-      price_cents,
-      currency,
-      start_date,
-      end_date,
-      day_of_week,
-      start_time,
-      end_time,
-      status,
+      *,
       schools (
         id,
         name
@@ -179,6 +174,7 @@ export async function createAdminClass(input: {
   start_time: string
   end_time: string
   status: 'draft' | 'open' | 'closed' | 'cancelled'
+  image_url?: string | null
 }) {
   const { data, error } = await supabase
     .from('classes')
@@ -195,22 +191,12 @@ export async function createAdminClass(input: {
       start_time: input.start_time,
       end_time: input.end_time,
       status: input.status,
+      // Only send image_url when provided, so this works before the column exists.
+      ...(input.image_url !== undefined ? { image_url: input.image_url } : {}),
     })
     .select(
       `
-      id,
-      school_id,
-      name,
-      description,
-      capacity,
-      price_cents,
-      currency,
-      start_date,
-      end_date,
-      day_of_week,
-      start_time,
-      end_time,
-      status,
+      *,
       schools (
         id,
         name
@@ -241,27 +227,20 @@ export async function updateAdminClass(
     start_time: string
     end_time: string
     status: 'draft' | 'open' | 'closed' | 'cancelled'
+    image_url?: string | null
   },
 ) {
+  // Only send image_url when provided, so this works before the column exists.
+  const { image_url, ...rest } = input
+  const payload = image_url !== undefined ? { ...rest, image_url } : rest
+
   const { data, error } = await supabase
     .from('classes')
-    .update(input)
+    .update(payload)
     .eq('id', classId)
     .select(
       `
-      id,
-      school_id,
-      name,
-      description,
-      capacity,
-      price_cents,
-      currency,
-      start_date,
-      end_date,
-      day_of_week,
-      start_time,
-      end_time,
-      status,
+      *,
       schools (
         id,
         name
@@ -679,16 +658,116 @@ export async function getAdminRegistrations() {
   return (data ?? []).map(normalizeRegistration)
 }
 
-export async function approveCancellationRequest(requestId: string) {
-  const { error } = await supabase.rpc('approve_cancellation_request', {
-    p_request_id: requestId,
+/** Calls an admin-only server route with the signed-in user's token. */
+async function adminApiFetch<T>(
+  path: string,
+  init: { method?: 'GET' | 'POST'; body?: unknown } = {},
+): Promise<T> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession()
+
+  if (!session?.access_token) {
+    throw new Error('Your session has expired. Please sign in again.')
+  }
+
+  const response = await fetch(path, {
+    method: init.method ?? 'GET',
+    headers: {
+      Authorization: `Bearer ${session.access_token}`,
+      ...(init.body !== undefined
+        ? { 'Content-Type': 'application/json' }
+        : {}),
+    },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   })
 
-  if (error) {
-    console.error('Failed to approve cancellation request:', error)
+  const data = (await response.json().catch(() => null)) as
+    (T & { error?: string }) | null
 
-    throw new Error(error.message)
+  if (!response.ok || !data) {
+    throw new Error(data?.error || 'Request failed. Please try again.')
   }
+
+  return data
+}
+
+export type ApproveCancellationResult = {
+  approved: true
+  refunded: boolean
+  amountCents?: number
+  currency?: string
+  refundId?: string
+  /** Why no automatic refund was needed (not paid, already refunded, ...). */
+  reason?: string
+  /** The refund was attempted but failed: refund manually in Stripe. */
+  error?: string
+  /** Refund went through but something after it did not. */
+  warning?: string
+}
+
+/**
+ * Approve a cancellation and refund the child's share automatically.
+ * Calling it again for an approved request retries a refund that failed.
+ */
+export async function approveCancellationRequest(requestId: string) {
+  return adminApiFetch<ApproveCancellationResult>(
+    '/api/admin/cancellations/approve',
+    { method: 'POST', body: { requestId } },
+  )
+}
+
+export type RegistrationRefund = {
+  id: string
+  refund_cents: number | null
+  refunded_at: string | null
+  stripe_refund_id: string | null
+}
+
+/**
+ * Refund details for the given registrations. Returns an empty map if they
+ * can't be loaded (e.g. before the refund columns exist) so pages still work.
+ */
+export async function getRegistrationRefunds(registrationIds: string[]) {
+  const refunds = new Map<string, RegistrationRefund>()
+  if (registrationIds.length === 0) return refunds
+
+  const { data, error } = await supabase
+    .from('registrations')
+    .select('id, refund_cents, refunded_at, stripe_refund_id')
+    .in('id', registrationIds)
+
+  if (error) {
+    console.error('Failed to load refund details:', error)
+    return refunds
+  }
+
+  for (const row of data as RegistrationRefund[]) {
+    refunds.set(row.id, row)
+  }
+  return refunds
+}
+
+/* Discount codes (Stripe promotion codes, managed via /api/admin/discounts) */
+
+export async function getDiscountCodes() {
+  return adminApiFetch<DiscountListResponse>('/api/admin/discounts')
+}
+
+export async function createDiscountCode(input: CreateDiscountInput) {
+  const { code } = await adminApiFetch<{ code: DiscountCode }>(
+    '/api/admin/discounts',
+    { method: 'POST', body: input },
+  )
+  return code
+}
+
+export async function deactivateDiscountCode(id: string) {
+  const { code } = await adminApiFetch<{ code: DiscountCode }>(
+    '/api/admin/discounts',
+    { method: 'POST', body: { action: 'deactivate', id } },
+  )
+  return code
 }
 
 export async function rejectCancellationRequest(requestId: string) {
@@ -703,7 +782,9 @@ export async function rejectCancellationRequest(requestId: string) {
   }
 }
 function normalizeCancellationRequest(raw: any): AdminCancellationRequest {
-  const reg = Array.isArray(raw.registrations) ? raw.registrations[0] ?? null : raw.registrations ?? null
+  const reg = Array.isArray(raw.registrations)
+    ? (raw.registrations[0] ?? null)
+    : (raw.registrations ?? null)
 
   return {
     ...raw,
@@ -711,17 +792,17 @@ function normalizeCancellationRequest(raw: any): AdminCancellationRequest {
       ? {
           ...reg,
           children: Array.isArray(reg.children)
-            ? reg.children[0] ?? null
-            : reg.children ?? null,
+            ? (reg.children[0] ?? null)
+            : (reg.children ?? null),
           classes: Array.isArray(reg.classes)
-            ? reg.classes[0] ?? null
-            : reg.classes ?? null,
+            ? (reg.classes[0] ?? null)
+            : (reg.classes ?? null),
           sessions: Array.isArray(reg.sessions)
-            ? reg.sessions[0] ?? null
-            : reg.sessions ?? null,
+            ? (reg.sessions[0] ?? null)
+            : (reg.sessions ?? null),
           orders: Array.isArray(reg.orders)
-            ? reg.orders[0] ?? null
-            : reg.orders ?? null,
+            ? (reg.orders[0] ?? null)
+            : (reg.orders ?? null),
         }
       : null,
   }

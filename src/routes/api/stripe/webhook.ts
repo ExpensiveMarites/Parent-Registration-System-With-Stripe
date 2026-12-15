@@ -1,8 +1,22 @@
 import { createFileRoute } from '@tanstack/react-router'
-import Stripe from 'stripe'
+import type Stripe from 'stripe'
 
 import { stripe } from '@/lib/server/stripe'
 import { supabaseServer } from '@/lib/server/supabase'
+import { applyCheckoutEvent, supabasePaymentStore } from '@/lib/server/payments'
+
+const payments = supabasePaymentStore(supabaseServer)
+
+/**
+ * Stripe events this endpoint acts on. Enable all of them for the webhook
+ * in the Stripe dashboard.
+ */
+const CHECKOUT_EVENTS = new Set([
+  'checkout.session.completed',
+  'checkout.session.async_payment_succeeded',
+  'checkout.session.async_payment_failed',
+  'checkout.session.expired',
+])
 
 export const Route = createFileRoute('/api/stripe/webhook')({
   server: {
@@ -11,19 +25,14 @@ export const Route = createFileRoute('/api/stripe/webhook')({
         const signature = request.headers.get('stripe-signature')
 
         if (!signature) {
-          return new Response('Missing Stripe signature', {
-            status: 400,
-          })
+          return new Response('Missing Stripe signature', { status: 400 })
         }
 
         const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET
 
         if (!webhookSecret) {
           console.error('STRIPE_WEBHOOK_SECRET is not configured.')
-
-          return new Response('Webhook configuration error', {
-            status: 500,
-          })
+          return new Response('Webhook configuration error', { status: 500 })
         }
 
         const body = await request.text()
@@ -34,80 +43,46 @@ export const Route = createFileRoute('/api/stripe/webhook')({
           event = stripe.webhooks.constructEvent(body, signature, webhookSecret)
         } catch (error) {
           console.error('Stripe webhook signature verification failed:', error)
-
-          return new Response('Invalid Stripe signature', {
-            status: 400,
-          })
+          return new Response('Invalid Stripe signature', { status: 400 })
         }
 
-        console.log('Stripe webhook received:', event.type)
+        if (!CHECKOUT_EVENTS.has(event.type)) {
+          return Response.json({ received: true })
+        }
 
         try {
-          switch (event.type) {
-            case 'checkout.session.completed': {
-              const session = event.data.object as Stripe.Checkout.Session
-
-              console.log('Checkout session completed:', session.id)
-
-              const orderId = session.metadata?.order_id
-
-              if (!orderId) {
-                console.error('CHECKOUT DEBUG: Missing order_id metadata', {
-                  sessionId: session.id,
-                  metadata: session.metadata,
-                })
-
-                return new Response('Missing order metadata', {
-                  status: 400,
-                })
-              }
-
-              if (session.payment_status !== 'paid') {
-                console.log(`Checkout session ${session.id} is not paid yet.`)
-
-                break
-              }
-
-              const paymentIntentId =
+          const session = event.data.object as Stripe.Checkout.Session
+          const outcome = await applyCheckoutEvent(
+            payments,
+            event.type,
+            {
+              ...session,
+              payment_intent:
                 typeof session.payment_intent === 'string'
                   ? session.payment_intent
-                  : (session.payment_intent?.id ?? null)
-
-              const { error } = await supabaseServer.rpc('confirm_paid_order', {
-                p_order_id: orderId,
-                p_checkout_session_id: session.id,
-                p_payment_intent_id: paymentIntentId,
-              })
-
-              if (error) {
-                console.error('Failed to confirm paid order:', error)
-
-                return new Response('Failed to confirm order', {
-                  status: 500,
-                })
-              }
-
-              console.log(`Order ${orderId} confirmed successfully.`)
-
-              break
-            }
-
-            default:
-              console.log(`Unhandled Stripe event: ${event.type}`)
-          }
-
-          return Response.json({
-            received: true,
-          })
-        } catch (error) {
-          console.error(
-            'CHECKOUT DEBUG: Stripe webhook processing failed:',
-            error,
+                  : (session.payment_intent?.id ?? null),
+            },
+            {
+              // Webhook payloads only carry the promotion code's ID.
+              resolvePromotionCode: async (id) =>
+                (await stripe.promotionCodes.retrieve(id)).code,
+            },
           )
 
-          return new Response('Webhook processing failed', {
-            status: 500,
-          })
+          if (outcome.kind === 'needs_review') {
+            // Money arrived but doesn't match what we expected. Don't confirm
+            // automatically and don't make Stripe retry forever: flag it.
+            console.error(
+              `[payments] NEEDS REVIEW: order ${outcome.orderId} (Stripe session ${session.id}): ${outcome.reason}`,
+            )
+          }
+
+          return Response.json({ received: true, outcome: outcome.kind })
+        } catch (error) {
+          // A 500 makes Stripe retry the event later, which is what we want
+          // for temporary database errors.
+          console.error('Stripe webhook processing failed:', error)
+          return new Response('Webhook processing failed', { status: 500 })
         }
       },
     },

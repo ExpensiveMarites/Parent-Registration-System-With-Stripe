@@ -1,6 +1,54 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { stripe } from '@/lib/server/stripe'
 import { supabaseServer } from '@/lib/server/supabase'
+import {
+  CHECKOUT_TTL_MINUTES,
+  clearAbandonedCheckouts,
+  stripeCheckoutSessions,
+  supabasePaymentStore,
+} from '@/lib/server/payments'
+
+const payments = supabasePaymentStore(supabaseServer)
+const checkoutSessions = stripeCheckoutSessions(stripe)
+
+/** Postgres unique_violation, raised by the one-active-registration index. */
+const UNIQUE_VIOLATION = '23505'
+
+interface AvailabilityRow {
+  capacity?: number
+  registered_count?: number
+  available_count?: number
+}
+
+async function getAvailability(classId: string) {
+  const { data, error } = await supabaseServer.rpc('get_class_availability', {
+    p_class_id: classId,
+  })
+  if (error) throw error
+  return (data as AvailabilityRow[] | null)?.[0] ?? null
+}
+
+async function getAvailableCount(classId: string) {
+  const row = await getAvailability(classId)
+  // Fail closed: no availability row means we can't prove there is room.
+  return typeof row?.available_count === 'number' ? row.available_count : null
+}
+
+/**
+ * Seats taken beyond capacity (0 when within capacity, null if unknown).
+ * get_class_availability clamps available_count at 0, so overbooking has to
+ * be detected from registered_count vs capacity.
+ */
+async function getSeatOverflow(classId: string) {
+  const row = await getAvailability(classId)
+  if (
+    typeof row?.capacity !== 'number' ||
+    typeof row.registered_count !== 'number'
+  ) {
+    return null
+  }
+  return Math.max(row.registered_count - row.capacity, 0)
+}
 
 interface CheckoutRequest {
   classId: string
@@ -77,26 +125,6 @@ export const Route = createFileRoute('/api/checkout')({
 
           if (userError) {
             console.error('Failed to verify authenticated user:', userError)
-
-            return Response.json(
-              {
-                error: 'Unable to verify your account.',
-              },
-              { status: 401 },
-            )
-          }
-
-          if (!user) {
-            return Response.json(
-              {
-                error: 'You must be logged in to register.',
-              },
-              { status: 401 },
-            )
-          }
-
-          if (userError) {
-            console.error('Failed to get authenticated user:', userError)
 
             return Response.json(
               {
@@ -231,6 +259,27 @@ export const Route = createFileRoute('/api/checkout')({
           }
 
           /*
+           * Release earlier checkouts for these children that were never
+           * paid (closed Stripe tab, Back button, double-click). Without this
+           * their pending registrations would block them forever.
+           */
+          const cleared = await clearAbandonedCheckouts(
+            payments,
+            checkoutSessions,
+            { classId, childIds: uniqueChildIds },
+          )
+
+          if (cleared.blocking.length > 0) {
+            return Response.json(
+              {
+                error:
+                  'A payment for one of these children is already in progress. Please wait a minute and check your dashboard.',
+              },
+              { status: 409 },
+            )
+          }
+
+          /*
            * Make sure none of the selected children
            * is already registered for this class.
            */
@@ -320,27 +369,27 @@ export const Route = createFileRoute('/api/checkout')({
           /*
            * Check current class availability.
            */
-          const { data: availability, error: availabilityError } =
-            await supabaseServer.rpc('get_class_availability', {
-              p_class_id: classId,
-            })
-
-          if (availabilityError) {
+          let availableCount: number | null
+          try {
+            availableCount = await getAvailableCount(classId)
+          } catch (availabilityError) {
             console.error(
               'Failed to check class availability:',
               availabilityError,
             )
-
             return Response.json(
-              {
-                error: 'Unable to check class availability.',
-              },
+              { error: 'Unable to check class availability.' },
               { status: 500 },
             )
           }
 
-          const availableCount =
-            availability?.[0]?.available_count ?? classData.capacity
+          if (availableCount === null) {
+            console.error(`No availability row for class ${classId}`)
+            return Response.json(
+              { error: 'Unable to check class availability.' },
+              { status: 500 },
+            )
+          }
 
           if (availableCount < uniqueChildIds.length) {
             return Response.json(
@@ -360,7 +409,10 @@ export const Route = createFileRoute('/api/checkout')({
           const amountCents = classData.price_cents * uniqueChildIds.length
 
           /*
-           * Create one idempotency key for this checkout attempt.
+           * Unique per order. The Stripe call below uses the order ID as its
+           * idempotency key so a retried request can't create two sessions.
+           * Duplicate submissions are stopped by the pending-registration
+           * check above and the unique index on registrations.
            */
           const idempotencyKey = crypto.randomUUID()
 
@@ -378,7 +430,6 @@ export const Route = createFileRoute('/api/checkout')({
             })
             .select('id')
             .single()
-          console.log('Created order:', order)
 
           if (orderError || !order) {
             console.error('Failed to create order:', orderError)
@@ -394,7 +445,7 @@ export const Route = createFileRoute('/api/checkout')({
           /*
            * Create one registration for every selected child.
            */
-          const registrationRows = childIds.map((childId) => ({
+          const registrationRows = uniqueChildIds.map((childId) => ({
             child_id: childId,
             class_id: classId,
             session_id: sessionId,
@@ -412,17 +463,18 @@ export const Route = createFileRoute('/api/checkout')({
               registrationsInsertError,
             )
 
-            /*
-             * Mark the order as failed so it is not left
-             * looking like an active pending checkout.
-             */
-            await supabaseServer
-              .from('orders')
-              .update({
-                status: 'failed',
-                updated_at: new Date().toISOString(),
-              })
-              .eq('id', order.id)
+            await payments.releaseOrder(order.id, 'failed')
+
+            if (registrationsInsertError.code === UNIQUE_VIOLATION) {
+              // Another checkout for the same child landed first.
+              return Response.json(
+                {
+                  error:
+                    'One or more selected children are already registered for this class.',
+                },
+                { status: 409 },
+              )
+            }
 
             return Response.json(
               {
@@ -431,6 +483,35 @@ export const Route = createFileRoute('/api/checkout')({
               { status: 500 },
             )
           }
+
+          /*
+           * Re-check seats now that our rows exist. If two parents took the
+           * last spots at the same moment, the later one backs out here.
+           * get_class_availability counts pending rows as taken seats.
+           */
+          try {
+            const overflow = await getSeatOverflow(classId)
+            if (overflow !== null && overflow > 0) {
+              await payments.releaseOrder(order.id, 'cancelled')
+              return Response.json(
+                { error: 'Sorry, the last spots were just taken.' },
+                { status: 409 },
+              )
+            }
+          } catch (recheckError) {
+            console.error('Failed to re-check availability:', recheckError)
+            await payments.releaseOrder(order.id, 'failed')
+            return Response.json(
+              { error: 'Unable to check class availability.' },
+              { status: 500 },
+            )
+          }
+
+          // Use the configured public URL; fall back to the request origin
+          // only in development.
+          const appUrl = (
+            process.env.APP_URL ?? new URL(request.url).origin
+          ).replace(/\/$/, '')
 
           /*
            * Create the Stripe Checkout Session.
@@ -460,6 +541,9 @@ export const Route = createFileRoute('/api/checkout')({
 
                 customer_email: parent.email,
 
+                // Parents can enter a discount code created in /admin/discounts.
+                allow_promotion_codes: true,
+
                 metadata: {
                   order_id: order.id,
                   class_id: classId,
@@ -467,16 +551,17 @@ export const Route = createFileRoute('/api/checkout')({
                   child_count: String(uniqueChildIds.length),
                 },
 
-                success_url:
-                  `${new URL(request.url).origin}` +
-                  `/classes/${classId}/register/success?session_id={CHECKOUT_SESSION_ID}`,
+                // Abandoned sessions expire and fire checkout.session.expired,
+                // which releases the held registrations.
+                expires_at:
+                  Math.floor(Date.now() / 1000) + CHECKOUT_TTL_MINUTES * 60,
 
-                cancel_url:
-                  `${new URL(request.url).origin}` +
-                  `/classes/${classId}/register`,
+                success_url: `${appUrl}/classes/${classId}/register/success?session_id={CHECKOUT_SESSION_ID}`,
+
+                cancel_url: `${appUrl}/classes/${classId}/register`,
               },
               {
-                idempotencyKey,
+                idempotencyKey: `checkout-order-${order.id}`,
               },
             )
           } catch (stripeError) {
@@ -485,13 +570,7 @@ export const Route = createFileRoute('/api/checkout')({
               stripeError,
             )
 
-            await supabaseServer
-              .from('orders')
-              .update({
-                status: 'failed',
-                updated_at: new Date().toISOString(),
-              })
-              .eq('id', order.id)
+            await payments.releaseOrder(order.id, 'failed')
 
             return Response.json(
               {
@@ -518,10 +597,19 @@ export const Route = createFileRoute('/api/checkout')({
               checkoutUpdateError,
             )
 
+            // Without the session ID we can't match the payment later, so
+            // close the payment page and free the children.
+            try {
+              await stripe.checkout.sessions.expire(checkoutSession.id)
+              await payments.releaseOrder(order.id, 'failed')
+            } catch (cleanupError) {
+              console.error('Failed to clean up checkout:', cleanupError)
+            }
+
             return Response.json(
               {
                 error:
-                  'Payment was created, but we could not finish preparing your order.',
+                  'We could not finish preparing your payment. Please try again.',
               },
               { status: 500 },
             )

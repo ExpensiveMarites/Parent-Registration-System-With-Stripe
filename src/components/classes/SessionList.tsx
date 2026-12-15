@@ -52,9 +52,8 @@ function getStatusStyles(status: Session['status']) {
 
     default:
       return {
-        badge:
-          'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-600/20',
-        dot: 'bg-emerald-500',
+        badge: 'bg-brand-50 text-brand-700 ring-1 ring-inset ring-brand-600/20',
+        dot: 'bg-brand-500',
       }
   }
 }

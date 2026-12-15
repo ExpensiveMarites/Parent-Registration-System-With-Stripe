@@ -25,19 +25,7 @@ export async function getOpenClasses() {
     .from('classes')
     .select(
       `
-      id,
-      school_id,
-      name,
-      description,
-      capacity,
-      price_cents,
-      currency,
-      start_date,
-      end_date,
-      day_of_week,
-      start_time,
-      end_time,
-      status,
+      *,
       schools (
         id,
         name,
@@ -61,19 +49,7 @@ export async function getClassById(classId: string) {
     .from('classes')
     .select(
       `
-      id,
-      school_id,
-      name,
-      description,
-      capacity,
-      price_cents,
-      currency,
-      start_date,
-      end_date,
-      day_of_week,
-      start_time,
-      end_time,
-      status,
+      *,
       schools (
         id,
         name,
