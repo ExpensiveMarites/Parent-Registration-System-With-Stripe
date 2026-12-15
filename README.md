@@ -1,211 +1,147 @@
-# 🚀 AfterSchool Parent Portal
+# AfterSchool Parent Portal
 
-**AfterSchool Parent Portal** is a full-stack web application that lets parents browse after-school classes, register their children for sessions, and pay online — while giving administrators a dedicated dashboard to manage schools, classes, sessions, registrations, and cancellation requests. It's built to remove the spreadsheets-and-email chaos that typically runs after-school programs and replace it with a single, real-time source of truth.
+A web app for running after-school programs. Parents find classes, register their children and pay online. Admins manage classes, schedules, attendance, discounts and refunds.
 
----
+Built with React 19, TanStack Start, Supabase and Stripe.
 
-## ✨ Features
+![Parent dashboard](docs/screenshots/dashboard.jpg)
 
-- 🔐 **Secure authentication** — email/password sign-up and login powered by Supabase Auth, with role-aware routing (parent vs. admin).
-- 🧒 **Child profile management** — parents can add and manage their children's profiles under one account.
-- 📚 **Class & session browsing** — a searchable catalog of open classes with schedules, capacity, and availability.
-- 📝 **Online registration flow** — parents register a child for a class/session in a guided, multi-step flow.
-- 💳 **Integrated payments** — checkout and payment confirmation handled via Stripe, with server-side webhook verification.
-- ❌ **Cancellation requests** — parents can request to cancel a registration; admins review and approve/deny from the dashboard.
-- 🛠️ **Admin dashboard** — at-a-glance stats (schools, open classes, upcoming sessions, active registrations, pending cancellations) plus full CRUD over classes, sessions, and registrations.
-- 🌗 **Light/Dark/Auto theme** — persisted per-browser theme toggle.
-- ⚡ **Server-side rendering** — fast first paint and SEO-friendly routing via TanStack Start.
+| Class catalog                                  | My children                                   |
+| ---------------------------------------------- | --------------------------------------------- |
+| ![Class catalog](docs/screenshots/classes.jpg) | ![My children](docs/screenshots/children.jpg) |
 
----
+## Features
 
-## 📦 Tech Stack & Badges
+**For parents**
 
-**Frontend**
+- Search classes by name or school, with live spot counts
+- Register one or more children and pay with Stripe Checkout, including discount codes
+- Join a waitlist when a class is full, and get notified when a spot opens
+- See the family schedule on a calendar, and add sessions to Apple, Outlook or Google Calendar
+- Request a cancellation and see past classes and refunds
+- Get in-app notifications for payments, refunds, waitlist spots and schedule changes
 
-![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
-![TanStack Router](https://img.shields.io/badge/TanStack%20Router-file--based-FF4154?logo=react-router&logoColor=white)
-![TanStack Start](https://img.shields.io/badge/TanStack%20Start-SSR-FF4154)
-![TypeScript](https://img.shields.io/badge/TypeScript-5+-3178C6?logo=typescript&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
-![Lucide](https://img.shields.io/badge/Icons-Lucide-000000?logo=lucide&logoColor=white)
+**For admins**
 
-**Backend / Server**
+- Create and edit classes, with photos, capacity and pricing
+- Add, reschedule and cancel sessions
+- Take attendance for each session
+- Create and deactivate Stripe discount codes
+- Approve cancellations, which refunds the child's share of the payment automatically
 
-![TanStack Start](https://img.shields.io/badge/API-TanStack%20Start%20Server%20Routes-FF4154)
-![Node.js](https://img.shields.io/badge/Node.js-22-339933?logo=node.js&logoColor=white)
-![Stripe](https://img.shields.io/badge/Payments-Stripe-635BFF?logo=stripe&logoColor=white)
+## Tech stack
 
-**Database & Auth**
+| Area     | Tools                                                     |
+| -------- | --------------------------------------------------------- |
+| Frontend | React 19, TypeScript, TanStack Router, Tailwind CSS 4     |
+| Server   | TanStack Start server routes, Nitro                       |
+| Database | Supabase (PostgreSQL, Auth, Row Level Security, Realtime) |
+| Payments | Stripe Checkout, webhooks, refunds, promotion codes       |
+| Tooling  | Vite, Vitest, ESLint, Prettier                            |
 
-![Supabase](https://img.shields.io/badge/Backend-Supabase-3FCF8E?logo=supabase&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+## Getting started
 
-**Tooling & Deployment**
+You need Node.js 22.12 or newer, a [Supabase](https://supabase.com) project and a [Stripe](https://stripe.com) account in test mode.
 
-![Vite](https://img.shields.io/badge/Bundler-Vite-646CFF?logo=vite&logoColor=white)
-![ESLint](https://img.shields.io/badge/Lint-ESLint-4B32C3?logo=eslint&logoColor=white)
-![Prettier](https://img.shields.io/badge/Format-Prettier-F7B93E?logo=prettier&logoColor=black)
-![Vercel](https://img.shields.io/badge/Deployed%20on-Vercel-000000?logo=vercel&logoColor=white)
+### 1. Install
 
----
+```bash
+git clone https://github.com/ExpensiveMarites/Parent-Registration-System-With-Stripe.git
+cd Parent-Registration-System-With-Stripe
+npm install
+```
 
-## ⚙️ Prerequisites & Installation
+### 2. Add your keys
 
-### Prerequisites
+Copy `.env.example` to `.env.local` and fill in the values.
 
-- **Node.js** `v20+` (project developed on `v22`)
-- **npm** (comes with Node.js)
-- A **[Supabase](https://supabase.com)** project (URL, publishable key, and service role key)
-- A **[Stripe](https://stripe.com)** account (secret key and webhook signing secret)
+| Variable                        | What it is                                                |
+| ------------------------------- | --------------------------------------------------------- |
+| `VITE_SUPABASE_URL`             | Your Supabase project URL                                 |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key, safe in the browser             |
+| `SUPABASE_SERVICE_ROLE_KEY`     | Supabase secret key, **server only**                      |
+| `STRIPE_SECRET_KEY`             | Stripe secret key, **server only**                        |
+| `STRIPE_WEBHOOK_SECRET`         | Signing secret for the Stripe webhook                     |
+| `APP_URL`                       | Public URL of the app, used to return parents from Stripe |
 
-### Installation
+Git ignores `.env.local`. Never commit it.
 
-1. **Clone the repository**
+### 3. Set up the database
 
-   ```bash
-   git clone https://github.com/<your-username>/parent-registration-system.git
-   cd parent-registration-system
-   ```
+> [!IMPORTANT]
+> The base schema is not in this repo yet, so a brand-new Supabase project needs it created first. The migrations only add to it.
 
-2. **Install dependencies**
+The app expects:
 
-   ```bash
-   npm install
-   ```
+- **Tables:** `profiles`, `schools`, `classes`, `sessions`, `children`, `orders`, `registrations` and `cancellation_requests`, with Row Level Security on
+- **Functions:** `is_admin`, `get_class_availability`, `confirm_paid_order`, `approve_cancellation_request` and `reject_cancellation_request`
 
-3. **Configure environment variables**
+Then run the files in [`supabase/migrations`](supabase/migrations) in filename order, using the Supabase SQL editor.
 
-   Create a `.env.local` file in the project root:
+To make someone an admin, set `role` to `admin` on their row in `profiles`. Parents can't change their own role.
 
-   ```bash
-   # Supabase
-   VITE_SUPABASE_URL=your-supabase-project-url
-   VITE_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
-   SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+### 4. Forward Stripe webhooks
 
-   # Stripe
-   STRIPE_SECRET_KEY=your-stripe-secret-key
-   STRIPE_WEBHOOK_SECRET=your-stripe-webhook-signing-secret
+Registrations are confirmed by Stripe's webhook, so payments stay pending without it. With the [Stripe CLI](https://docs.stripe.com/stripe-cli) installed, run:
 
-   # Public URL of the app, used for Stripe success/cancel redirects
-   APP_URL=http://localhost:3000
-   ```
+```bash
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired --forward-to localhost:3000/api/stripe/webhook
+```
 
-   > ⚠️ Never commit `.env.local` — it's already covered by `.gitignore`.
+Copy the signing secret it prints into `STRIPE_WEBHOOK_SECRET`.
 
-4. **Set up the database**
-
-   Provision the required tables (schools, classes, sessions, children, registrations, cancellations) and an `is_admin()` policy/function in your Supabase project's SQL editor, then enable Row Level Security on each table.
-
-   Then run the migrations in `supabase/migrations/` (SQL editor or `supabase db push`). They add the one-active-registration-per-child index the checkout relies on.
-
-5. **Configure the Stripe webhook**
-
-   Point a webhook at `/api/stripe/webhook` and enable these events:
-   `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`.
-   Locally: `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
-
----
-
-## 🚀 Usage Instructions
-
-**Run the app in development mode:**
+### 5. Start the app
 
 ```bash
 npm run dev
 ```
 
-The app will be available at `http://localhost:3000`.
+Open <http://localhost:3000>. To test a payment, use card `4242 4242 4242 4242` with any future expiry date and any security code.
 
-**Build for production:**
+## Scripts
 
-```bash
-npm run build
+| Command                   | What it does                                    |
+| ------------------------- | ----------------------------------------------- |
+| `npm run dev`             | Start the dev server on port 3000               |
+| `npm run build`           | Build for production                            |
+| `npm run preview`         | Preview the production build                    |
+| `npm test`                | Run the unit tests                              |
+| `npm run lint`            | Run ESLint                                      |
+| `npm run check`           | Check formatting                                |
+| `npm run format`          | Format the code and apply ESLint fixes          |
+| `npm run generate-routes` | Regenerate the route tree after changing routes |
+
+## How payments work
+
+1. The server checks the price, capacity and existing registrations, then creates a pending order and a Stripe Checkout session.
+2. The parent pays on Stripe's page. Their spot is held for 30 minutes.
+3. Stripe calls `/api/stripe/webhook`. The server verifies the signature and the amount, then confirms the registration.
+4. If the checkout expires or the payment fails, the spot is released.
+
+## Project structure
+
+```text
+src/
+├── components/     UI, grouped by feature
+├── lib/            Data access and helpers
+│   └── server/     Server-only code: Stripe, payments, admin checks
+└── routes/         Pages (file-based routing)
+    ├── admin/      Admin pages
+    └── api/        Checkout, Stripe webhook and admin endpoints
+supabase/migrations/  Database changes
+docs/                 Roadmap and screenshots
 ```
 
-**Preview the production build locally:**
+`src/routeTree.gen.ts` is generated, so don't edit it by hand.
 
-```bash
-npm run preview
-```
+## Deployment
 
-**Lint, format, and check code style:**
+The repo includes a Vercel config. In your hosting settings:
 
-```bash
-npm run lint      # run ESLint
-npm run format    # auto-format with Prettier + fix lint issues
-npm run check     # verify formatting without writing changes
-npm test          # run unit tests (payment logic)
-```
+1. Add every variable from `.env.example`, with `APP_URL` set to your live address.
+2. In Stripe, add a webhook for `https://your-domain/api/stripe/webhook` with the four events listed above, and use its signing secret.
+3. Use live Stripe keys only when you're ready to take real payments.
 
-**Regenerate the file-based route tree** (after adding/removing route files):
+## Contributing
 
-```bash
-npm run generate-routes
-```
-
----
-
-## 📂 Project Structure
-
-```
-parent-registration-system/
-├── src/
-│   ├── components/
-│   │   ├── layout/          # Shared shells: AppHeader, AdminHeader, ParentPortalLayout
-│   │   ├── ui/               # Reusable UI primitives (Button, Card, Badge, PageHeader)
-│   │   ├── classes/          # Components for browsing/listing classes
-│   │   ├── class-details/    # Class detail view components
-│   │   └── ThemeToggle.tsx   # Light/Dark/Auto theme switcher
-│   │
-│   ├── lib/
-│   │   ├── AuthProvider.tsx  # React context wrapping Supabase auth state
-│   │   ├── auth.tsx          # Auth helper utilities
-│   │   ├── admin.ts          # Admin-role checks & dashboard stats queries
-│   │   ├── classes.tsx       # Class/session data access
-│   │   ├── profile.tsx       # Parent/child profile helpers
-│   │   ├── supabase.tsx      # Client-side Supabase client
-│   │   ├── types.ts          # Shared TypeScript types
-│   │   └── server/           # Server-only modules (Supabase admin client, Stripe, checkout)
-│   │
-│   ├── routes/                # File-based routing (TanStack Router / Start)
-│   │   ├── __root.tsx         # Root document shell (providers, global scripts)
-│   │   ├── index.tsx          # Landing redirect
-│   │   ├── login.tsx / signup.tsx
-│   │   ├── dashboard.tsx      # Parent dashboard
-│   │   ├── children.tsx       # Manage children profiles
-│   │   ├── classes.tsx / classes/  # Class catalog & registration flow
-│   │   ├── admin.tsx          # Admin layout + route guard
-│   │   ├── admin/             # Admin sub-pages: classes, sessions, registrations, cancellations
-│   │   └── api/                # Server routes: Stripe checkout & webhook
-│   │
-│   ├── router.tsx             # Router instance factory
-│   ├── routeTree.gen.ts       # Auto-generated route tree (do not edit manually)
-│   └── styles.css             # Tailwind entry point
-│
-├── vite.config.ts             # Vite + Tailwind + TanStack Start config
-├── vercel.json                # Vercel deployment config
-├── tsconfig.json
-└── package.json
-```
-
----
-
-## 🤝 Contributing
-
-Contributions are welcome and appreciated! To contribute:
-
-1. **Fork** this repository.
-2. **Create a feature branch**:
-   ```bash
-   git checkout -b feature/your-feature-name
-   ```
-3. **Make your changes**, following the existing code style (`npm run format` before committing).
-4. **Commit** with a clear, descriptive message:
-   ```bash
-   git commit -m "Add: short description of your change"
-   ```
-5. **Push** to your fork and **open a Pull Request** against the `main` branch.
-
-Please open an issue first for large changes so we can discuss the approach before you invest significant time.
-
+Create a branch, run `npm test` and `npm run format`, then open a pull request against `main`. For larger changes, open an issue first. See the [roadmap](docs/ROADMAP.md) for known gaps.
