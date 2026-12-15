@@ -4,12 +4,12 @@ Known gaps and ideas, roughly in order of importance.
 
 ## Setup
 
-- Commit the base database schema: the core tables, their Row Level Security policies, and the functions listed in the README. The migrations in this repo only add to an existing database.
 - Generate database types with `supabase gen types typescript` and remove the remaining `any`s.
 - Pin the `@tanstack/*` packages, which currently use `latest`.
 
 ## Product
 
+- Add an admin page for schools. They can only be added in Supabase for now.
 - Decide what happens to payments when an admin cancels a session. Parents are notified, but nothing is refunded automatically.
 - Connect "Forgot password?" to a real password reset.
 - Email parents about payments, refunds and schedule changes. Notifications are in-app only.

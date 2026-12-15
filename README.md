@@ -68,17 +68,16 @@ Git ignores `.env.local`. Never commit it.
 
 ### 3. Set up the database
 
-> [!IMPORTANT]
-> The base schema is not in this repo yet, so a brand-new Supabase project needs it created first. The migrations only add to it.
+In a new, empty Supabase project, open the SQL editor and run [`supabase/schema.sql`](supabase/schema.sql) once. It creates the tables, security rules, functions and photo storage.
 
-The app expects:
+Then sign up in the app (after step 5), and run this to make yourself an admin and add your first school:
 
-- **Tables:** `profiles`, `schools`, `classes`, `sessions`, `children`, `orders`, `registrations` and `cancellation_requests`, with Row Level Security on
-- **Functions:** `is_admin`, `get_class_availability`, `confirm_paid_order`, `approve_cancellation_request` and `reject_cancellation_request`
+```sql
+update public.profiles set role = 'admin' where email = 'you@example.com';
+insert into public.schools (name, address) values ('My School', '123 School Street');
+```
 
-Then run the files in [`supabase/migrations`](supabase/migrations) in filename order, using the Supabase SQL editor.
-
-To make someone an admin, set `role` to `admin` on their row in `profiles`. Parents can't change their own role.
+Already have an older copy of this database? Skip `schema.sql` and run any files in [`supabase/migrations`](supabase/migrations) you haven't run yet, in filename order.
 
 ### 4. Forward Stripe webhooks
 
@@ -128,8 +127,10 @@ src/
 └── routes/         Pages (file-based routing)
     ├── admin/      Admin pages
     └── api/        Checkout, Stripe webhook and admin endpoints
-supabase/migrations/  Database changes
-docs/                 Roadmap and screenshots
+supabase/
+├── schema.sql      Full database setup for a new project
+└── migrations/     Updates for existing databases
+docs/               Roadmap and screenshots
 ```
 
 `src/routeTree.gen.ts` is generated, so don't edit it by hand.
