@@ -17,14 +17,18 @@ import { Route as ClassesRouteImport } from './routes/classes'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as AdminAttendanceRouteImport } from './routes/admin/attendance'
 import { Route as AdminCancellationsRouteImport } from './routes/admin/cancellations'
 import { Route as AdminClassesRouteImport } from './routes/admin/classes'
+import { Route as AdminDiscountsRouteImport } from './routes/admin/discounts'
 import { Route as AdminRegistrationsRouteImport } from './routes/admin/registrations'
 import { Route as AdminSessionsRouteImport } from './routes/admin/sessions'
 import { Route as ApiCheckoutRouteImport } from './routes/api/checkout'
 import { Route as ClassesClassIdRouteImport } from './routes/classes.$classId'
+import { Route as ApiAdminDiscountsRouteImport } from './routes/api/admin/discounts'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 import { Route as ClassesClassIdRegisterRouteImport } from './routes/classes/$classId/register'
+import { Route as ApiAdminCancellationsApproveRouteImport } from './routes/api/admin/cancellations/approve'
 import { Route as ClassesClassIdRegisterSuccessRouteImport } from './routes/classes/$classId/register/success'
 
 const IndexRoute = IndexRouteImport.update({
@@ -67,6 +71,11 @@ const SignupRoute = SignupRouteImport.update({
   path: '/signup',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminAttendanceRoute = AdminAttendanceRouteImport.update({
+  id: '/attendance',
+  path: '/attendance',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminCancellationsRoute = AdminCancellationsRouteImport.update({
   id: '/cancellations',
   path: '/cancellations',
@@ -75,6 +84,11 @@ const AdminCancellationsRoute = AdminCancellationsRouteImport.update({
 const AdminClassesRoute = AdminClassesRouteImport.update({
   id: '/classes',
   path: '/classes',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminDiscountsRoute = AdminDiscountsRouteImport.update({
+  id: '/discounts',
+  path: '/discounts',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminRegistrationsRoute = AdminRegistrationsRouteImport.update({
@@ -97,6 +111,11 @@ const ClassesClassIdRoute = ClassesClassIdRouteImport.update({
   path: '/$classId',
   getParentRoute: () => ClassesRoute,
 } as any)
+const ApiAdminDiscountsRoute = ApiAdminDiscountsRouteImport.update({
+  id: '/api/admin/discounts',
+  path: '/api/admin/discounts',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiStripeWebhookRoute = ApiStripeWebhookRouteImport.update({
   id: '/api/stripe/webhook',
   path: '/api/stripe/webhook',
@@ -107,6 +126,12 @@ const ClassesClassIdRegisterRoute = ClassesClassIdRegisterRouteImport.update({
   path: '/register',
   getParentRoute: () => ClassesClassIdRoute,
 } as any)
+const ApiAdminCancellationsApproveRoute =
+  ApiAdminCancellationsApproveRouteImport.update({
+    id: '/api/admin/cancellations/approve',
+    path: '/api/admin/cancellations/approve',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ClassesClassIdRegisterSuccessRoute =
   ClassesClassIdRegisterSuccessRouteImport.update({
     id: '/success',
@@ -123,14 +148,18 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
+  '/admin/attendance': typeof AdminAttendanceRoute
   '/admin/cancellations': typeof AdminCancellationsRoute
   '/admin/classes': typeof AdminClassesRoute
+  '/admin/discounts': typeof AdminDiscountsRoute
   '/admin/registrations': typeof AdminRegistrationsRoute
   '/admin/sessions': typeof AdminSessionsRoute
   '/api/checkout': typeof ApiCheckoutRoute
   '/classes/$classId': typeof ClassesClassIdRouteWithChildren
+  '/api/admin/discounts': typeof ApiAdminDiscountsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/classes/$classId/register': typeof ClassesClassIdRegisterRouteWithChildren
+  '/api/admin/cancellations/approve': typeof ApiAdminCancellationsApproveRoute
   '/classes/$classId/register/success': typeof ClassesClassIdRegisterSuccessRoute
 }
 export interface FileRoutesByTo {
@@ -142,14 +171,18 @@ export interface FileRoutesByTo {
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
+  '/admin/attendance': typeof AdminAttendanceRoute
   '/admin/cancellations': typeof AdminCancellationsRoute
   '/admin/classes': typeof AdminClassesRoute
+  '/admin/discounts': typeof AdminDiscountsRoute
   '/admin/registrations': typeof AdminRegistrationsRoute
   '/admin/sessions': typeof AdminSessionsRoute
   '/api/checkout': typeof ApiCheckoutRoute
   '/classes/$classId': typeof ClassesClassIdRouteWithChildren
+  '/api/admin/discounts': typeof ApiAdminDiscountsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/classes/$classId/register': typeof ClassesClassIdRegisterRouteWithChildren
+  '/api/admin/cancellations/approve': typeof ApiAdminCancellationsApproveRoute
   '/classes/$classId/register/success': typeof ClassesClassIdRegisterSuccessRoute
 }
 export interface FileRoutesById {
@@ -162,14 +195,18 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/signup': typeof SignupRoute
+  '/admin/attendance': typeof AdminAttendanceRoute
   '/admin/cancellations': typeof AdminCancellationsRoute
   '/admin/classes': typeof AdminClassesRoute
+  '/admin/discounts': typeof AdminDiscountsRoute
   '/admin/registrations': typeof AdminRegistrationsRoute
   '/admin/sessions': typeof AdminSessionsRoute
   '/api/checkout': typeof ApiCheckoutRoute
   '/classes/$classId': typeof ClassesClassIdRouteWithChildren
+  '/api/admin/discounts': typeof ApiAdminDiscountsRoute
   '/api/stripe/webhook': typeof ApiStripeWebhookRoute
   '/classes/$classId/register': typeof ClassesClassIdRegisterRouteWithChildren
+  '/api/admin/cancellations/approve': typeof ApiAdminCancellationsApproveRoute
   '/classes/$classId/register/success': typeof ClassesClassIdRegisterSuccessRoute
 }
 export interface FileRouteTypes {
@@ -183,14 +220,18 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/login'
     | '/signup'
+    | '/admin/attendance'
     | '/admin/cancellations'
     | '/admin/classes'
+    | '/admin/discounts'
     | '/admin/registrations'
     | '/admin/sessions'
     | '/api/checkout'
     | '/classes/$classId'
+    | '/api/admin/discounts'
     | '/api/stripe/webhook'
     | '/classes/$classId/register'
+    | '/api/admin/cancellations/approve'
     | '/classes/$classId/register/success'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -202,14 +243,18 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/login'
     | '/signup'
+    | '/admin/attendance'
     | '/admin/cancellations'
     | '/admin/classes'
+    | '/admin/discounts'
     | '/admin/registrations'
     | '/admin/sessions'
     | '/api/checkout'
     | '/classes/$classId'
+    | '/api/admin/discounts'
     | '/api/stripe/webhook'
     | '/classes/$classId/register'
+    | '/api/admin/cancellations/approve'
     | '/classes/$classId/register/success'
   id:
     | '__root__'
@@ -221,14 +266,18 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/login'
     | '/signup'
+    | '/admin/attendance'
     | '/admin/cancellations'
     | '/admin/classes'
+    | '/admin/discounts'
     | '/admin/registrations'
     | '/admin/sessions'
     | '/api/checkout'
     | '/classes/$classId'
+    | '/api/admin/discounts'
     | '/api/stripe/webhook'
     | '/classes/$classId/register'
+    | '/api/admin/cancellations/approve'
     | '/classes/$classId/register/success'
   fileRoutesById: FileRoutesById
 }
@@ -242,7 +291,9 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   SignupRoute: typeof SignupRoute
   ApiCheckoutRoute: typeof ApiCheckoutRoute
+  ApiAdminDiscountsRoute: typeof ApiAdminDiscountsRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
+  ApiAdminCancellationsApproveRoute: typeof ApiAdminCancellationsApproveRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -303,6 +354,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/attendance': {
+      id: '/admin/attendance'
+      path: '/attendance'
+      fullPath: '/admin/attendance'
+      preLoaderRoute: typeof AdminAttendanceRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/cancellations': {
       id: '/admin/cancellations'
       path: '/cancellations'
@@ -315,6 +373,13 @@ declare module '@tanstack/react-router' {
       path: '/classes'
       fullPath: '/admin/classes'
       preLoaderRoute: typeof AdminClassesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/discounts': {
+      id: '/admin/discounts'
+      path: '/discounts'
+      fullPath: '/admin/discounts'
+      preLoaderRoute: typeof AdminDiscountsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/registrations': {
@@ -345,6 +410,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ClassesClassIdRouteImport
       parentRoute: typeof ClassesRoute
     }
+    '/api/admin/discounts': {
+      id: '/api/admin/discounts'
+      path: '/api/admin/discounts'
+      fullPath: '/api/admin/discounts'
+      preLoaderRoute: typeof ApiAdminDiscountsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/stripe/webhook': {
       id: '/api/stripe/webhook'
       path: '/api/stripe/webhook'
@@ -359,6 +431,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ClassesClassIdRegisterRouteImport
       parentRoute: typeof ClassesClassIdRoute
     }
+    '/api/admin/cancellations/approve': {
+      id: '/api/admin/cancellations/approve'
+      path: '/api/admin/cancellations/approve'
+      fullPath: '/api/admin/cancellations/approve'
+      preLoaderRoute: typeof ApiAdminCancellationsApproveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/classes/$classId/register/success': {
       id: '/classes/$classId/register/success'
       path: '/success'
@@ -370,15 +449,19 @@ declare module '@tanstack/react-router' {
 }
 
 interface AdminRouteChildren {
+  AdminAttendanceRoute: typeof AdminAttendanceRoute
   AdminCancellationsRoute: typeof AdminCancellationsRoute
   AdminClassesRoute: typeof AdminClassesRoute
+  AdminDiscountsRoute: typeof AdminDiscountsRoute
   AdminRegistrationsRoute: typeof AdminRegistrationsRoute
   AdminSessionsRoute: typeof AdminSessionsRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminAttendanceRoute: AdminAttendanceRoute,
   AdminCancellationsRoute: AdminCancellationsRoute,
   AdminClassesRoute: AdminClassesRoute,
+  AdminDiscountsRoute: AdminDiscountsRoute,
   AdminRegistrationsRoute: AdminRegistrationsRoute,
   AdminSessionsRoute: AdminSessionsRoute,
 }
@@ -432,7 +515,9 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   SignupRoute: SignupRoute,
   ApiCheckoutRoute: ApiCheckoutRoute,
+  ApiAdminDiscountsRoute: ApiAdminDiscountsRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,
+  ApiAdminCancellationsApproveRoute: ApiAdminCancellationsApproveRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

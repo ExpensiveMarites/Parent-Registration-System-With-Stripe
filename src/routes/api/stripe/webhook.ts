@@ -52,13 +52,22 @@ export const Route = createFileRoute('/api/stripe/webhook')({
 
         try {
           const session = event.data.object as Stripe.Checkout.Session
-          const outcome = await applyCheckoutEvent(payments, event.type, {
-            ...session,
-            payment_intent:
-              typeof session.payment_intent === 'string'
-                ? session.payment_intent
-                : (session.payment_intent?.id ?? null),
-          })
+          const outcome = await applyCheckoutEvent(
+            payments,
+            event.type,
+            {
+              ...session,
+              payment_intent:
+                typeof session.payment_intent === 'string'
+                  ? session.payment_intent
+                  : (session.payment_intent?.id ?? null),
+            },
+            {
+              // Webhook payloads only carry the promotion code's ID.
+              resolvePromotionCode: async (id) =>
+                (await stripe.promotionCodes.retrieve(id)).code,
+            },
+          )
 
           if (outcome.kind === 'needs_review') {
             // Money arrived but doesn't match what we expected. Don't confirm

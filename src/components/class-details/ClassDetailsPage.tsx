@@ -26,6 +26,9 @@ import { Card } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ClassImage } from '@/components/classes/ClassImage'
 import { ClassSessionCard } from './ClassSessionCard'
+import { SpotOpenCallout, WaitlistPanel } from './WaitlistPanel'
+import { getMyWaitlist } from '@/lib/waitlist'
+import type { WaitlistEntry } from '@/lib/waitlist'
 import { ParentPortalLayout } from '@/components/layout/ParentPortalLayout'
 import { statusMeta } from '@/lib/format'
 import { cn } from '@/lib/cn'
@@ -93,6 +96,7 @@ export function ClassDetailsPage() {
     availability: any
     children: any[]
     registrations: any[]
+    waitlist: WaitlistEntry[]
   } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -101,12 +105,17 @@ export function ClassDetailsPage() {
     async function loadAllData() {
       try {
         setLoading(true)
-        const [cls, kids, regs, sess, avail] = await Promise.all([
+        const [cls, kids, regs, sess, avail, waitlist] = await Promise.all([
           getClassById(classId),
           getMyChildren(),
           getMyRegistrationsForClass(classId),
           getSessionsByClassId(classId),
           getClassAvailability(classId),
+          // The waitlist is an extra; never let it break the page.
+          getMyWaitlist(classId).catch((err) => {
+            console.error('Failed to load waitlist:', err)
+            return [] as WaitlistEntry[]
+          }),
         ])
 
         if (!cls) throw new Error('Class not found')
@@ -116,6 +125,7 @@ export function ClassDetailsPage() {
           registrations: regs,
           sessions: sess,
           availability: avail,
+          waitlist,
         })
       } catch (err) {
         setError('Unable to load class information.')
@@ -162,6 +172,7 @@ export function ClassDetailsPage() {
     availability,
     children,
     registrations,
+    waitlist,
   } = data
   const availableCount = availability?.available_count ?? 0
   const registeredChildIds = new Set(
@@ -209,6 +220,10 @@ export function ClassDetailsPage() {
             )}
           </div>
         </section>
+
+        {classData.status === 'open' && (
+          <SpotOpenCallout classId={classId} entries={waitlist} />
+        )}
 
         <div className="grid items-start gap-6 lg:grid-cols-[1fr_360px]">
           {/* LEFT COLUMN */}
@@ -304,9 +319,17 @@ export function ClassDetailsPage() {
                     Registration is currently closed.
                   </Notice>
                 ) : availableCount <= 0 ? (
-                  <Notice variant="error">
-                    This class is full. No spots available.
-                  </Notice>
+                  <WaitlistPanel
+                    classId={classId}
+                    children={children}
+                    registeredChildIds={registeredChildIds}
+                    entries={waitlist}
+                    onEntriesChange={(entries) =>
+                      setData((current) =>
+                        current ? { ...current, waitlist: entries } : current,
+                      )
+                    }
+                  />
                 ) : children.length === 0 ? (
                   <div className="space-y-3">
                     <Notice variant="warning">

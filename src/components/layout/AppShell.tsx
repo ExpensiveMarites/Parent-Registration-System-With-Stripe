@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
-import { Bell, LogOut, Menu, X } from 'lucide-react'
+import { LogOut, Menu, X } from 'lucide-react'
 import { Logo } from '@/components/ui/Logo'
+import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { cn } from '@/lib/cn'
 
 export type NavItem = {
@@ -189,12 +190,7 @@ export function AppShell({
             </p>
           </div>
 
-          <span
-            className="relative hidden h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-500 sm:flex"
-            title="Notifications coming soon"
-          >
-            <Bell className="h-[18px] w-[18px]" />
-          </span>
+          <NotificationBell />
 
           <div className="flex items-center gap-3 border-l border-slate-200 pl-4">
             <span

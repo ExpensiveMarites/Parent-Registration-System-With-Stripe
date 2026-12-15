@@ -541,6 +541,9 @@ export const Route = createFileRoute('/api/checkout')({
 
                 customer_email: parent.email,
 
+                // Parents can enter a discount code created in /admin/discounts.
+                allow_promotion_codes: true,
+
                 metadata: {
                   order_id: order.id,
                   class_id: classId,

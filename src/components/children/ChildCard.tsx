@@ -14,6 +14,8 @@ import { Card } from '@/components/ui/Card'
 import { cn } from '@/lib/cn'
 import { GoldCurves } from '@/components/ui/GoldCurves'
 import { formatDate, formatTime, statusMeta } from '@/lib/format'
+import { schoolLocation } from '@/lib/calendar'
+import { AddToCalendarButton } from '@/components/calendar/AddToCalendarButton'
 
 const AVATAR_TONES = [
   'bg-gradient-to-br from-brand-600 to-brand-800',
@@ -204,6 +206,7 @@ export function ChildCard({
               <RegistrationRow
                 key={registration.id}
                 registration={registration}
+                childFirstName={child.first_name}
                 onRequestCancellation={() =>
                   onRequestCancellation(registration)
                 }
@@ -218,9 +221,11 @@ export function ChildCard({
 
 function RegistrationRow({
   registration,
+  childFirstName,
   onRequestCancellation,
 }: {
   registration: Registration
+  childFirstName: string
   onRequestCancellation: () => void
 }) {
   const classData = registration.classes
@@ -230,6 +235,10 @@ function RegistrationRow({
   const hasPendingCancellation = registration.cancellation_requests?.some(
     (request) => request.status === 'pending',
   )
+  const canRequestCancellation =
+    registration.status === 'confirmed' && !hasPendingCancellation
+  // Unpaid (pending) registrations aren't on the schedule yet.
+  const canAddToCalendar = !!classData && registration.status !== 'pending'
 
   return (
     <li
@@ -270,22 +279,39 @@ function RegistrationRow({
         </Badge>
       </div>
 
-      {registration.status === 'confirmed' && !hasPendingCancellation && (
-        <button
-          type="button"
-          onClick={onRequestCancellation}
-          className="mt-2 text-xs font-medium text-red-600 transition-colors hover:text-red-700 hover:underline"
-        >
-          Request cancellation
-        </button>
-      )}
+      {(canRequestCancellation ||
+        hasPendingCancellation ||
+        canAddToCalendar) && (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          {canRequestCancellation ? (
+            <button
+              type="button"
+              onClick={onRequestCancellation}
+              className="text-xs font-medium text-red-600 transition-colors hover:text-red-700 hover:underline"
+            >
+              Request cancellation
+            </button>
+          ) : hasPendingCancellation ? (
+            <div className="flex items-center gap-2">
+              <Badge variant="warning" dot>
+                Cancellation pending
+              </Badge>
+              <span className="text-xs text-slate-500">Waiting for review</span>
+            </div>
+          ) : (
+            <span aria-hidden />
+          )}
 
-      {hasPendingCancellation && (
-        <div className="mt-2 flex items-center gap-2">
-          <Badge variant="warning" dot>
-            Cancellation pending
-          </Badge>
-          <span className="text-xs text-slate-500">Waiting for review</span>
+          {canAddToCalendar && (
+            <AddToCalendarButton
+              classId={classData.id}
+              className={classData.name}
+              childFirstName={childFirstName}
+              location={schoolLocation(school)}
+              variant="ghost"
+              buttonClassName="-mr-1.5 h-7 gap-1.5 rounded-lg px-2 text-xs text-brand-700 hover:bg-brand-50 hover:text-brand-800 [&>svg]:h-3.5 [&>svg]:w-3.5"
+            />
+          )}
         </div>
       )}
     </li>

@@ -5,8 +5,10 @@ import {
   Ban,
   BookOpen,
   CalendarDays,
+  ClipboardCheck,
   ClipboardList,
   LayoutDashboard,
+  TicketPercent,
 } from 'lucide-react'
 import { useAuth } from '@/lib/AuthProvider'
 import { AppShell } from '@/components/layout/AppShell'
@@ -18,6 +20,8 @@ const navigation: readonly NavItem[] = [
   { label: 'Sessions', to: '/admin/sessions', icon: CalendarDays },
   { label: 'Registrations', to: '/admin/registrations', icon: ClipboardList },
   { label: 'Cancellations', to: '/admin/cancellations', icon: Ban },
+  { label: 'Attendance', to: '/admin/attendance', icon: ClipboardCheck },
+  { label: 'Discounts', to: '/admin/discounts', icon: TicketPercent },
 ]
 
 const portalLink: NavItem = {

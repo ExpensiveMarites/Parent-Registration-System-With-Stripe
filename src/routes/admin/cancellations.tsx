@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import {
+  AlertTriangle,
   Ban,
   Calendar,
   Check,
@@ -12,6 +13,7 @@ import {
   Mail,
   MessageSquare,
   RefreshCw,
+  RotateCcw,
   X,
   XCircle,
 } from 'lucide-react'
@@ -19,11 +21,12 @@ import {
 import {
   approveCancellationRequest,
   getAdminCancellationRequests,
+  getRegistrationRefunds,
   isAdmin,
   rejectCancellationRequest,
 } from '@/lib/admin'
 
-import type { AdminCancellationRequest } from '@/lib/admin'
+import type { AdminCancellationRequest, RegistrationRefund } from '@/lib/admin'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -57,6 +60,13 @@ export function AdminCancellationsPage() {
   const [filterTab, setFilterTab] = useState<FilterTab>('pending')
   const [searchQuery, setSearchQuery] = useState('')
   const [processingId, setProcessingId] = useState<string | null>(null)
+  const [notice, setNotice] = useState<{
+    tone: 'success' | 'warning'
+    message: string
+  } | null>(null)
+  const [refunds, setRefunds] = useState<Map<string, RegistrationRefund>>(
+    () => new Map(),
+  )
 
   useEffect(() => {
     loadRequests()
@@ -78,6 +88,13 @@ export function AdminCancellationsPage() {
 
       const data = await getAdminCancellationRequests()
       setRequests(data)
+      setRefunds(
+        await getRegistrationRefunds(
+          data
+            .filter((request) => request.status === 'approved')
+            .map((request) => request.registration_id),
+        ),
+      )
     } catch (err) {
       console.error('Failed to load cancellation requests:', err)
       setError(
@@ -91,17 +108,49 @@ export function AdminCancellationsPage() {
     }
   }
 
-  async function handleApprove(requestId: string) {
+  async function handleApprove(requestId: string, retryRefund = false) {
     const confirmed = window.confirm(
-      'Approve cancellation request? The student registration will be marked as cancelled.',
+      retryRefund
+        ? "Refund the child's share of the payment to the parent's card now? Skip this if you already refunded it directly in Stripe."
+        : "Approve cancellation request? The student registration will be marked as cancelled and the child's share of the payment refunded to the parent's card.",
     )
     if (!confirmed) return
 
     try {
       setProcessingId(requestId)
       setError(null)
+      setNotice(null)
 
-      await approveCancellationRequest(requestId)
+      const target = requests.find((r) => r.id === requestId)
+      const result = await approveCancellationRequest(requestId)
+
+      if (result.refunded && result.amountCents != null) {
+        const money = formatMoney(
+          result.amountCents,
+          result.currency ?? target?.registrations?.orders?.currency ?? 'usd',
+        )
+        setNotice({
+          tone: result.warning ? 'warning' : 'success',
+          message: `Approved. Refunded ${money}.${result.warning ? ` ${result.warning}` : ''}`,
+        })
+        if (target) {
+          setRefunds((current) =>
+            new Map(current).set(target.registration_id, {
+              id: target.registration_id,
+              refund_cents: result.amountCents ?? null,
+              refunded_at: new Date().toISOString(),
+              stripe_refund_id: result.refundId ?? null,
+            }),
+          )
+        }
+      } else if (result.error) {
+        setNotice({ tone: 'warning', message: result.error })
+      } else {
+        setNotice({
+          tone: 'warning',
+          message: `Approved. No automatic refund: ${result.reason ?? 'nothing to refund'}. Refund in Stripe if needed.`,
+        })
+      }
 
       setRequests((current) =>
         current.map((request) =>
@@ -141,6 +190,7 @@ export function AdminCancellationsPage() {
     try {
       setProcessingId(requestId)
       setError(null)
+      setNotice(null)
 
       await rejectCancellationRequest(requestId)
 
@@ -255,6 +305,24 @@ export function AdminCancellationsPage() {
         </div>
       )}
 
+      {notice &&
+        (notice.tone === 'success' ? (
+          <div className="mb-6">
+            <Alert variant="success">{notice.message}</Alert>
+          </div>
+        ) : (
+          <div
+            role="status"
+            className="mb-6 flex animate-in items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            <AlertTriangle
+              className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"
+              aria-hidden
+            />
+            <div>{notice.message}</div>
+          </div>
+        ))}
+
       {/* Summary tiles */}
       <section className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <SummaryTile
@@ -338,6 +406,7 @@ export function AdminCancellationsPage() {
                     const child = registration?.children
                     const parent = child?.profiles
                     const isProcessing = processingId === request.id
+                    const refund = refunds.get(request.registration_id)
                     const isPending = request.status === 'pending'
                     const status = requestStatusMeta(request.status)
 
@@ -402,6 +471,7 @@ export function AdminCancellationsPage() {
                               Reviewed {formatDateTime(request.reviewed_at)}
                             </p>
                           )}
+                          <RefundInfo request={request} refund={refund} />
                         </td>
 
                         <td className={cn(tdClasses, 'text-right')}>
@@ -410,6 +480,11 @@ export function AdminCancellationsPage() {
                               isProcessing={isProcessing}
                               onReject={() => handleReject(request.id)}
                               onApprove={() => handleApprove(request.id)}
+                            />
+                          ) : canRetryRefund(request, refund) ? (
+                            <RetryRefundButton
+                              isProcessing={isProcessing}
+                              onClick={() => handleApprove(request.id, true)}
                             />
                           ) : (
                             <span className="text-xs text-slate-400">
@@ -432,6 +507,7 @@ export function AdminCancellationsPage() {
               const child = registration?.children
               const parent = child?.profiles
               const isProcessing = processingId === request.id
+              const refund = refunds.get(request.registration_id)
               const isPending = request.status === 'pending'
               const status = requestStatusMeta(request.status)
 
@@ -490,12 +566,19 @@ export function AdminCancellationsPage() {
                       {request.reviewed_at && (
                         <p>Reviewed {formatDateTime(request.reviewed_at)}</p>
                       )}
+                      <RefundInfo request={request} refund={refund} />
                     </div>
                     {isPending && (
                       <RequestActions
                         isProcessing={isProcessing}
                         onReject={() => handleReject(request.id)}
                         onApprove={() => handleApprove(request.id)}
+                      />
+                    )}
+                    {!isPending && canRetryRefund(request, refund) && (
+                      <RetryRefundButton
+                        isProcessing={isProcessing}
+                        onClick={() => handleApprove(request.id, true)}
                       />
                     )}
                   </div>
@@ -513,6 +596,67 @@ const REQUEST_BORDER: Record<AdminCancellationRequest['status'], string> = {
   pending: 'border-l-amber-400',
   approved: 'border-l-emerald-500',
   rejected: 'border-l-red-400',
+}
+
+/** Approved, paid, and no refund on record: the admin can retry it. */
+function canRetryRefund(
+  request: AdminCancellationRequest,
+  refund: RegistrationRefund | undefined,
+) {
+  return (
+    request.status === 'approved' &&
+    request.registrations?.orders?.status === 'paid' &&
+    !refund?.stripe_refund_id &&
+    refund?.refund_cents == null
+  )
+}
+
+function RefundInfo({
+  request,
+  refund,
+}: {
+  request: AdminCancellationRequest
+  refund: RegistrationRefund | undefined
+}) {
+  if (request.status !== 'approved') return null
+
+  if (refund?.refund_cents != null) {
+    return (
+      <p className="mt-1 whitespace-nowrap text-xs font-medium text-brand-700">
+        Refunded{' '}
+        {formatMoney(
+          refund.refund_cents,
+          request.registrations?.orders?.currency ?? 'usd',
+        )}
+        {refund.refunded_at ? ` · ${formatDateTime(refund.refunded_at)}` : ''}
+      </p>
+    )
+  }
+
+  if (canRetryRefund(request, refund)) {
+    return (
+      <p className="mt-1 whitespace-nowrap text-xs font-medium text-amber-700">
+        No refund recorded
+      </p>
+    )
+  }
+
+  return null
+}
+
+function RetryRefundButton({
+  isProcessing,
+  onClick,
+}: {
+  isProcessing: boolean
+  onClick: () => void
+}) {
+  return (
+    <Button variant="soft" size="sm" onClick={onClick} loading={isProcessing}>
+      {!isProcessing && <RotateCcw className="h-4 w-4" />}
+      Refund
+    </Button>
+  )
 }
 
 function RequestActions({

@@ -37,6 +37,7 @@ import {
   FamilyTips,
   SuggestedClasses,
 } from '@/components/children/FamilyOverview'
+import { WaitlistCard } from '@/components/children/WaitlistCard'
 
 export const Route = createFileRoute('/children')({
   component: ChildrenPage,
@@ -514,6 +515,7 @@ function ChildrenPage() {
           </div>
 
           <aside className="grid content-start gap-6 md:grid-cols-2 xl:grid-cols-1">
+            <WaitlistCard />
             <SuggestedClasses children={children} />
             <FamilyTips />
           </aside>

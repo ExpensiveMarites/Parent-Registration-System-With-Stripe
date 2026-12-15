@@ -26,6 +26,7 @@ function ClassesPage() {
   const [query, setQuery] = useState('')
   const [school, setSchool] = useState(ALL)
   const [reloadKey, setReloadKey] = useState(0)
+  const [availability, setAvailability] = useState<Record<string, number>>({})
 
   const classDetailsMatch = useMatch({
     from: '/classes/$classId',
@@ -40,11 +41,31 @@ function ClassesPage() {
         setError('')
         const data = await getOpenClasses()
         if (active) setClasses(data)
+        loadAvailability(data.map((c: ClassCardItem) => c.id))
       } catch {
         if (active) setError('Unable to load classes right now.')
       } finally {
         if (active) setLoading(false)
       }
+    }
+    // Seats left per class; cards fall back to "class size" if this fails.
+    async function loadAvailability(ids: string[]) {
+      const entries = await Promise.all(
+        ids.map(async (id) => {
+          try {
+            const row = await getClassAvailability(id)
+            return row ? ([id, Number(row.available_count)] as const) : null
+          } catch {
+            return null
+          }
+        }),
+      )
+      if (!active) return
+      setAvailability(
+        Object.fromEntries(
+          entries.filter((e): e is readonly [string, number] => e !== null),
+        ),
+      )
     }
     loadClasses()
     return () => {
@@ -195,7 +216,10 @@ function ClassesPage() {
                   className="animate-in"
                   style={{ animationDelay: `${Math.min(i, 8) * 50}ms` }}
                 >
-                  <ClassCard classItem={classItem} />
+                  <ClassCard
+                    classItem={classItem}
+                    availableCount={availability[classItem.id]}
+                  />
                 </div>
               ))}
             </div>

@@ -1,8 +1,16 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, CalendarRange, Clock, MapPin, Users } from 'lucide-react'
+import {
+  ArrowUpRight,
+  CalendarRange,
+  Clock,
+  Hourglass,
+  MapPin,
+  Users,
+} from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { Card } from '@/components/ui/Card'
 import { ClassImage } from '@/components/classes/ClassImage'
+import { cn } from '@/lib/cn'
 import {
   formatCurrency,
   formatDate,
@@ -35,9 +43,24 @@ export function schoolName(item: ClassCardItem) {
   return s?.name ?? undefined
 }
 
-export function ClassCard({ classItem }: { classItem: ClassCardItem }) {
+export function ClassCard({
+  classItem,
+  availableCount,
+}: {
+  classItem: ClassCardItem
+  /** Seats left from get_class_availability; undefined while unknown. */
+  availableCount?: number | null
+}) {
   const status = statusMeta(classItem.status)
   const school = schoolName(classItem)
+  const isFull =
+    classItem.status === 'open' && availableCount != null && availableCount <= 0
+  const isLimited =
+    !isFull &&
+    availableCount != null &&
+    classItem.capacity != null &&
+    classItem.capacity > 0 &&
+    availableCount / classItem.capacity < 0.25
 
   return (
     <Link
@@ -93,10 +116,36 @@ export function ClassCard({ classItem }: { classItem: ClassCardItem }) {
               })}{' '}
               – {formatDate(classItem.end_date)}
             </Row>
-            {classItem.capacity != null && (
-              <Row icon={<Users className="h-4 w-4" />} label="Class size">
-                Up to {classItem.capacity} students
+            {isFull ? (
+              <Row
+                icon={<Hourglass className="h-4 w-4" />}
+                label="Availability"
+              >
+                <span className="font-semibold text-accent-700">
+                  Full · Join waitlist
+                </span>
               </Row>
+            ) : availableCount != null ? (
+              <Row icon={<Users className="h-4 w-4" />} label="Availability">
+                <span
+                  className={cn(isLimited && 'font-semibold text-amber-700')}
+                >
+                  {availableCount} {availableCount === 1 ? 'spot' : 'spots'}{' '}
+                  left
+                </span>
+                {classItem.capacity != null && (
+                  <span className="text-slate-400">
+                    {' '}
+                    · up to {classItem.capacity}
+                  </span>
+                )}
+              </Row>
+            ) : (
+              classItem.capacity != null && (
+                <Row icon={<Users className="h-4 w-4" />} label="Class size">
+                  Up to {classItem.capacity} students
+                </Row>
+              )
             )}
           </dl>
 
@@ -107,8 +156,15 @@ export function ClassCard({ classItem }: { classItem: ClassCardItem }) {
                 {formatCurrency(classItem.price_cents, classItem.currency)}
               </p>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-xl bg-brand-50 px-3.5 py-2 text-sm font-semibold text-brand-700 transition-colors group-hover:bg-brand-600 group-hover:text-white">
-              View class
+            <span
+              className={cn(
+                'inline-flex items-center gap-1 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors',
+                isFull
+                  ? 'bg-accent-50 text-accent-700 group-hover:bg-accent-400 group-hover:text-white'
+                  : 'bg-brand-50 text-brand-700 group-hover:bg-brand-600 group-hover:text-white',
+              )}
+            >
+              {isFull ? 'Join waitlist' : 'View class'}
               <ArrowUpRight className="h-4 w-4 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
             </span>
           </div>

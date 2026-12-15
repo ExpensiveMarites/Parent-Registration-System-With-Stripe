@@ -44,6 +44,13 @@ export interface PaymentStore {
     checkoutSessionId: string
     paymentIntentId: string | null
   }) => Promise<void>
+  /** Store what the parent actually paid (after any discount code). */
+  recordPaymentAmounts: (input: {
+    orderId: string
+    discountCents: number
+    amountPaidCents: number
+    promotionCode: string | null
+  }) => Promise<void>
 }
 
 export interface CheckoutSessions {
@@ -147,7 +154,81 @@ export type WebhookOutcome =
 type SessionLike = Pick<
   Stripe.Checkout.Session,
   'id' | 'metadata' | 'payment_status' | 'amount_total' | 'currency'
-> & { payment_intent: string | { id: string } | null }
+> & {
+  payment_intent: string | { id: string } | null
+  /** Price before discounts. Stripe always sends it; older fakes may not. */
+  amount_subtotal?: number | null
+  total_details?: { amount_discount?: number | null } | null
+  discounts?: Array<{
+    promotion_code?: string | { id: string; code?: string } | null
+  }> | null
+}
+
+export type ApplyCheckoutOptions = {
+  /** Look up the customer-facing code (e.g. "SPRING10") for a promotion code ID. */
+  resolvePromotionCode?: (promotionCodeId: string) => Promise<string | null>
+}
+
+/**
+ * Check the amounts on a paid session against the order. amount_cents on the
+ * order is the full price; a discount code may lower what was charged.
+ */
+export function checkSessionAmounts(
+  session: Pick<
+    SessionLike,
+    'amount_total' | 'amount_subtotal' | 'currency' | 'total_details'
+  >,
+  order: Pick<OrderRecord, 'amount_cents' | 'currency'>,
+):
+  | { ok: true; discountCents: number; amountPaidCents: number }
+  | { ok: false; reason: string } {
+  const total = session.amount_total
+  const subtotal = session.amount_subtotal ?? total
+  const discount = session.total_details?.amount_discount ?? 0
+
+  if (session.currency?.toLowerCase() !== order.currency.toLowerCase()) {
+    return {
+      ok: false,
+      reason: `paid in ${session.currency}, expected ${order.currency}`,
+    }
+  }
+  if (subtotal !== order.amount_cents) {
+    return {
+      ok: false,
+      reason: `subtotal ${subtotal} ${session.currency}, expected ${order.amount_cents} ${order.currency}`,
+    }
+  }
+  if (
+    total === null ||
+    total < 0 ||
+    discount < 0 ||
+    total !== subtotal - discount
+  ) {
+    return {
+      ok: false,
+      reason: `paid ${total} ${session.currency} with discount ${discount}, subtotal ${subtotal}`,
+    }
+  }
+  return { ok: true, discountCents: discount, amountPaidCents: total }
+}
+
+async function promotionCodeFor(
+  session: SessionLike,
+  options: ApplyCheckoutOptions,
+): Promise<string | null> {
+  const promo = session.discounts?.find((d) => d.promotion_code)?.promotion_code
+  if (!promo) return null
+  if (typeof promo !== 'string' && promo.code) return promo.code
+  const id = typeof promo === 'string' ? promo : promo.id
+  if (!options.resolvePromotionCode) return null
+  try {
+    return await options.resolvePromotionCode(id)
+  } catch (error) {
+    // The code is only informational; never fail the payment over it.
+    console.error(`[payments] Could not look up promotion code ${id}:`, error)
+    return null
+  }
+}
 
 /**
  * Apply a Stripe Checkout event to our orders. Safe to call more than once
@@ -157,6 +238,7 @@ export async function applyCheckoutEvent(
   store: PaymentStore,
   type: string,
   session: SessionLike,
+  options: ApplyCheckoutOptions = {},
 ): Promise<WebhookOutcome> {
   const orderId = session.metadata?.order_id
   if (!orderId) return { kind: 'ignored', reason: 'no order_id metadata' }
@@ -168,7 +250,12 @@ export async function applyCheckoutEvent(
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded': {
       // Bank debits etc. complete later via async_payment_succeeded.
-      if (session.payment_status !== 'paid') {
+      // A 100% discount completes with 'no_payment_required'.
+      const settled =
+        session.payment_status === 'paid' ||
+        (session.payment_status === 'no_payment_required' &&
+          session.amount_total === 0)
+      if (!settled) {
         return { kind: 'ignored', reason: 'payment not settled yet' }
       }
 
@@ -176,15 +263,9 @@ export async function applyCheckoutEvent(
         return { kind: 'confirmed', orderId } // already handled (retry)
       }
 
-      if (
-        session.amount_total !== order.amount_cents ||
-        session.currency?.toLowerCase() !== order.currency.toLowerCase()
-      ) {
-        return {
-          kind: 'needs_review',
-          orderId,
-          reason: `paid ${session.amount_total} ${session.currency}, expected ${order.amount_cents} ${order.currency}`,
-        }
+      const amounts = checkSessionAmounts(session, order)
+      if (!amounts.ok) {
+        return { kind: 'needs_review', orderId, reason: amounts.reason }
       }
 
       if (order.status !== 'pending') {
@@ -199,6 +280,18 @@ export async function applyCheckoutEvent(
         typeof session.payment_intent === 'string'
           ? session.payment_intent
           : (session.payment_intent?.id ?? null)
+
+      // Recorded before confirming: if confirming fails, Stripe retries and
+      // this runs again. Once the order is paid, retries return early above.
+      await store.recordPaymentAmounts({
+        orderId,
+        discountCents: amounts.discountCents,
+        amountPaidCents: amounts.amountPaidCents,
+        promotionCode:
+          amounts.discountCents > 0
+            ? await promotionCodeFor(session, options)
+            : null,
+      })
 
       await store.confirmPaidOrder({
         orderId,
@@ -290,6 +383,24 @@ export function supabasePaymentStore(db: SupabaseClient): PaymentStore {
       })
       if (error) throw error
     },
+
+    async recordPaymentAmounts({
+      orderId,
+      discountCents,
+      amountPaidCents,
+      promotionCode,
+    }) {
+      const { error } = await db
+        .from('orders')
+        .update({
+          discount_cents: discountCents,
+          amount_paid_cents: amountPaidCents,
+          promotion_code: promotionCode,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', orderId)
+      if (error) throw error
+    },
   }
 }
 
@@ -318,4 +429,46 @@ export function stripeCheckoutSessions(stripe: Stripe): CheckoutSessions {
       await stripe.checkout.sessions.expire(sessionId)
     },
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Refunds                                                                    */
+/* -------------------------------------------------------------------------- */
+
+export interface RefundableRegistration {
+  id: string
+  refund_cents: number | null
+  stripe_refund_id: string | null
+}
+
+const isRefunded = (r: RefundableRegistration) =>
+  Boolean(r.stripe_refund_id) || r.refund_cents !== null
+
+/**
+ * How much to refund for one registration of a (possibly multi-child) order.
+ * Each child gets an equal share of what was paid, rounded down. The last
+ * child of the order to be refunded gets whatever is left instead, so no
+ * pennies are lost to rounding. Never more than what is still unrefunded.
+ */
+export function registrationRefundCents(input: {
+  paidCents: number
+  registrationId: string
+  /** Every registration of the order, including the one being refunded. */
+  registrations: RefundableRegistration[]
+}): number {
+  const { paidCents, registrationId, registrations } = input
+  const n = registrations.length
+  if (n === 0 || paidCents <= 0) return 0
+
+  const alreadyRefunded = registrations
+    .filter((r) => r.id !== registrationId && isRefunded(r))
+    .reduce((sum, r) => sum + (r.refund_cents ?? 0), 0)
+  const remaining = Math.max(paidCents - alreadyRefunded, 0)
+
+  const othersStillUnrefunded = registrations.some(
+    (r) => r.id !== registrationId && !isRefunded(r),
+  )
+  if (!othersStillUnrefunded) return remaining
+
+  return Math.min(Math.floor(paidCents / n), remaining)
 }

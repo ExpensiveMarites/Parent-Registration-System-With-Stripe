@@ -14,6 +14,7 @@ import { Alert } from '@/components/ui/Alert'
 import { ButtonLink } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { getMyRegistrationByCheckoutSession } from '@/lib/classes'
+import { ClassCalendarActions } from '@/components/calendar/ClassCalendarActions'
 
 export const Route = createFileRoute('/classes/$classId/register/success')({
   validateSearch: (search) => ({
@@ -30,6 +31,7 @@ function RegistrationSuccessPage() {
   const [loading, setLoading] = useState(true)
   const [confirmed, setConfirmed] = useState(false)
   const [error, setError] = useState('')
+  const [childIds, setChildIds] = useState<string[]>([])
 
   useEffect(() => {
     let isMounted = true
@@ -57,6 +59,12 @@ function RegistrationSuccessPage() {
         }
 
         const registrations = order.registrations
+
+        setChildIds([
+          ...new Set(
+            registrations.map((registration) => registration.child_id),
+          ),
+        ])
 
         const allConfirmed =
           registrations.length > 0 &&
@@ -172,6 +180,8 @@ function RegistrationSuccessPage() {
                   </li>
                 </ul>
               </div>
+
+              <ClassCalendarActions classId={classId} childIds={childIds} />
 
               <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
                 <ButtonLink to="/dashboard">

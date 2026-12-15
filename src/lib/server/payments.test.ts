@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { applyCheckoutEvent, clearAbandonedCheckouts } from './payments'
+import {
+  applyCheckoutEvent,
+  clearAbandonedCheckouts,
+  registrationRefundCents,
+} from './payments'
 import type { CheckoutSessions, OrderRecord, PaymentStore } from './payments'
 
 type Reg = {
@@ -28,6 +32,7 @@ function order(partial: Partial<OrderRecord> & { id: string }): OrderRecord {
 /** In-memory stand-in for Supabase with the same release semantics. */
 function fakeStore(orders: OrderRecord[], regs: Reg[]) {
   const confirmed: string[] = []
+  const recorded: Parameters<PaymentStore['recordPaymentAmounts']>[0][] = []
   const store: PaymentStore = {
     async pendingOrderIdsFor(classId, childIds) {
       return regs
@@ -58,8 +63,11 @@ function fakeStore(orders: OrderRecord[], regs: Reg[]) {
       if (o) o.status = 'paid'
       for (const r of regs) if (r.order_id === orderId) r.status = 'confirmed'
     },
+    async recordPaymentAmounts(input) {
+      recorded.push(input)
+    },
   }
-  return { store, orders, regs, confirmed }
+  return { store, orders, regs, confirmed, recorded }
 }
 
 function fakeSessions(
@@ -317,5 +325,202 @@ describe('applyCheckoutEvent', () => {
     )
     expect(out.kind).toBe('ignored')
     expect(f.regs[0].status).toBe('confirmed')
+  })
+})
+
+describe('applyCheckoutEvent with discount codes', () => {
+  const discountedSession = {
+    ...paidSession,
+    amount_subtotal: 18500,
+    amount_total: 16650,
+    total_details: { amount_discount: 1850 },
+    discounts: [{ promotion_code: 'promo_1' }],
+  }
+
+  it('accepts a discounted payment and records what was paid', async () => {
+    const f = fakeStore([order({ id: 'o1' })], [reg('r1', 'o1')])
+    const out = await applyCheckoutEvent(
+      f.store,
+      'checkout.session.completed',
+      discountedSession,
+      {
+        resolvePromotionCode: async (id) =>
+          id === 'promo_1' ? 'SPRING10' : null,
+      },
+    )
+    expect(out).toEqual({ kind: 'confirmed', orderId: 'o1' })
+    expect(f.confirmed).toEqual(['o1'])
+    expect(f.recorded).toEqual([
+      {
+        orderId: 'o1',
+        discountCents: 1850,
+        amountPaidCents: 16650,
+        promotionCode: 'SPRING10',
+      },
+    ])
+  })
+
+  it('still confirms when the promotion code cannot be looked up', async () => {
+    const f = fakeStore([order({ id: 'o1' })], [reg('r1', 'o1')])
+    const out = await applyCheckoutEvent(
+      f.store,
+      'checkout.session.completed',
+      discountedSession,
+      {
+        resolvePromotionCode: async () => {
+          throw new Error('stripe down')
+        },
+      },
+    )
+    expect(out.kind).toBe('confirmed')
+    expect(f.recorded[0].promotionCode).toBeNull()
+  })
+
+  it('confirms a 100% discount that needed no payment', async () => {
+    const f = fakeStore([order({ id: 'o1' })], [reg('r1', 'o1')])
+    const out = await applyCheckoutEvent(
+      f.store,
+      'checkout.session.completed',
+      {
+        ...discountedSession,
+        payment_status: 'no_payment_required',
+        amount_total: 0,
+        total_details: { amount_discount: 18500 },
+        payment_intent: null,
+      },
+    )
+    expect(out.kind).toBe('confirmed')
+    expect(f.recorded[0]).toMatchObject({
+      discountCents: 18500,
+      amountPaidCents: 0,
+    })
+  })
+
+  it('flags a payment whose subtotal does not match the order', async () => {
+    const f = fakeStore([order({ id: 'o1' })], [reg('r1', 'o1')])
+    const out = await applyCheckoutEvent(
+      f.store,
+      'checkout.session.completed',
+      {
+        ...discountedSession,
+        amount_subtotal: 10000,
+        amount_total: 9000,
+        total_details: { amount_discount: 1000 },
+      },
+    )
+    expect(out.kind).toBe('needs_review')
+    expect(f.confirmed).toEqual([])
+    expect(f.recorded).toEqual([])
+  })
+
+  it('flags a total that does not add up to subtotal minus discount', async () => {
+    const f = fakeStore([order({ id: 'o1' })], [reg('r1', 'o1')])
+    const out = await applyCheckoutEvent(
+      f.store,
+      'checkout.session.completed',
+      { ...discountedSession, amount_total: 100 },
+    )
+    expect(out.kind).toBe('needs_review')
+    expect(f.confirmed).toEqual([])
+  })
+
+  it('flags a payment in the wrong currency', async () => {
+    const f = fakeStore([order({ id: 'o1' })], [reg('r1', 'o1')])
+    const out = await applyCheckoutEvent(
+      f.store,
+      'checkout.session.completed',
+      { ...discountedSession, currency: 'eur' },
+    )
+    expect(out.kind).toBe('needs_review')
+  })
+
+  it('records a full-price payment with no discount (old path)', async () => {
+    const f = fakeStore([order({ id: 'o1' })], [reg('r1', 'o1')])
+    const out = await applyCheckoutEvent(
+      f.store,
+      'checkout.session.completed',
+      {
+        ...paidSession,
+        amount_subtotal: 18500,
+        total_details: { amount_discount: 0 },
+      },
+    )
+    expect(out.kind).toBe('confirmed')
+    expect(f.recorded).toEqual([
+      {
+        orderId: 'o1',
+        discountCents: 0,
+        amountPaidCents: 18500,
+        promotionCode: null,
+      },
+    ])
+  })
+})
+
+describe('registrationRefundCents', () => {
+  const r = (
+    id: string,
+    refund_cents: number | null = null,
+    stripe_refund_id: string | null = refund_cents === null ? null : `re_${id}`,
+  ) => ({ id, refund_cents, stripe_refund_id })
+
+  it('refunds the whole payment for a single-child order', () => {
+    expect(
+      registrationRefundCents({
+        paidCents: 6000,
+        registrationId: 'a',
+        registrations: [r('a')],
+      }),
+    ).toBe(6000)
+  })
+
+  it('refunds an equal share, rounded down, while others remain', () => {
+    expect(
+      registrationRefundCents({
+        paidCents: 10000,
+        registrationId: 'a',
+        registrations: [r('a'), r('b'), r('c')],
+      }),
+    ).toBe(3333)
+  })
+
+  it('gives the last child the remainder so no pennies are lost', () => {
+    expect(
+      registrationRefundCents({
+        paidCents: 10000,
+        registrationId: 'c',
+        registrations: [r('a', 3333), r('b', 3333), r('c')],
+      }),
+    ).toBe(3334)
+  })
+
+  it('uses the discounted amount paid', () => {
+    expect(
+      registrationRefundCents({
+        paidCents: 16650,
+        registrationId: 'a',
+        registrations: [r('a'), r('b')],
+      }),
+    ).toBe(8325)
+  })
+
+  it('never refunds more than is left', () => {
+    expect(
+      registrationRefundCents({
+        paidCents: 1000,
+        registrationId: 'b',
+        registrations: [r('a', 900), r('b'), r('c')],
+      }),
+    ).toBe(100)
+  })
+
+  it('returns 0 when nothing was paid', () => {
+    expect(
+      registrationRefundCents({
+        paidCents: 0,
+        registrationId: 'a',
+        registrations: [r('a')],
+      }),
+    ).toBe(0)
   })
 })
