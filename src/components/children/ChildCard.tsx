@@ -3,6 +3,7 @@ import {
   BookOpen,
   Cake,
   CalendarDays,
+  CalendarX2,
   Clock,
   Edit2,
   History,
@@ -102,6 +103,7 @@ export function ChildCard({
   const age = child.date_of_birth ? ageFrom(child.date_of_birth) : null
   const today = new Date().toISOString().slice(0, 10)
   const nextSession = activeRegistrations
+    .filter((r) => r.sessions?.status !== 'cancelled')
     .map((r) => r.sessions?.session_date)
     .filter((d): d is string => !!d && d >= today)
     .sort()[0]
@@ -315,8 +317,11 @@ function RegistrationRow({
   )
   const canRequestCancellation =
     registration.status === 'confirmed' && !hasPendingCancellation
-  // Unpaid (pending) registrations aren't on the schedule yet.
-  const canAddToCalendar = !!classData && registration.status !== 'pending'
+  const sessionCancelled = session?.status === 'cancelled'
+  // Unpaid (pending) registrations aren't on the schedule yet, and a
+  // cancelled session has nothing to add.
+  const canAddToCalendar =
+    !!classData && registration.status !== 'pending' && !sessionCancelled
 
   return (
     <li
@@ -338,7 +343,12 @@ function RegistrationRow({
               </span>
             )}
             {session && (
-              <>
+              <span
+                className={cn(
+                  'inline-flex flex-wrap items-center gap-x-3 gap-y-1',
+                  sessionCancelled && 'text-slate-400 line-through',
+                )}
+              >
                 <span className="inline-flex items-center gap-1">
                   <CalendarDays className="h-3 w-3 text-slate-400" />
                   {formatSessionDate(session.session_date)}
@@ -348,9 +358,15 @@ function RegistrationRow({
                   {formatTime(session.start_time)} –{' '}
                   {formatTime(session.end_time)}
                 </span>
-              </>
+              </span>
             )}
           </div>
+          {sessionCancelled && (
+            <p className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-red-600">
+              <CalendarX2 className="h-3 w-3" />
+              This session was cancelled by the school.
+            </p>
+          )}
         </div>
         <Badge variant={meta.variant} dot className="shrink-0">
           {meta.label}
